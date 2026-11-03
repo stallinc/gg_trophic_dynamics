@@ -1,0 +1,173 @@
+---
+title: "06. Collection Map"
+subtitle: "Goliath Grouper trophic dynamics"
+date: today
+format:
+  html:
+    toc: true
+    code-fold: true
+    self-contained: true
+execute:
+  warning: false
+  message: false
+---
+
+## Overview
+
+Map of adult Goliath Grouper collection locations. Juveniles and Ten Thousand
+Islands fish are excluded, matching the filters applied in
+`02_region_diet_comparison.qmd`. Fish from the Bahia Honda Bridge site
+(Florida Keys) are also left off the map because they fall outside the map
+extent. Fish counts per site are obtained by rounding coordinates to 3
+decimal places (~100 m) and counting fish at each rounded location.
+
+**Input:** `data/df_diet_clean.rds` (from `01_data_prep.qmd`)
+
+**Manuscript outputs:** map panel of Figure 1.
+
+---
+
+## Setup
+
+```{r}
+#| label: packages
+
+library(tidyverse)
+library(maps)   # state and country outlines for the basemap
+```
+
+---
+
+## Prepare locations
+
+```{r}
+#| label: prep-locations
+
+df <- readRDS("data/df_diet_clean.rds")
+
+locs <- df |>
+  # same filters as diet analysis: adults only, Gulf and Atlantic regions;
+  # Bahia Honda Bridge (Florida Keys) lies south of the map extent
+  filter(age_class == "adult",
+         region %in% c("atlantic", "gulf"),
+         collection_site != "Bahia_Honda_Bridge") |>
+  # fix the one record with a positive (wrong-sign) longitude
+  mutate(longitude = if_else(longitude > 0, -longitude, longitude)) |>
+  filter(!is.na(latitude), !is.na(longitude)) |>
+  mutate(region = factor(region,
+                         levels = c("gulf", "atlantic"),
+                         labels = c("Gulf of Mexico", "Atlantic"))) |>
+  # count fish per site: round to 3 decimal places (~100 m) within region
+  mutate(
+    lat_r = round(latitude,  3),
+    lon_r = round(longitude, 3)
+  ) |>
+  distinct(fish_id, lat_r, lon_r, region) |>
+  group_by(lat_r, lon_r, region) |>
+  summarise(n_fish = n(), .groups = "drop") |>
+  rename(latitude = lat_r, longitude = lon_r)
+
+cat("Unique plotted locations:", nrow(locs), "\n")
+cat("Fish per site range:", min(locs$n_fish), "–", max(locs$n_fish), "\n")
+locs |> arrange(desc(n_fish))
+```
+
+---
+
+## Map
+
+```{r}
+#| label: collection-map
+#| fig-width: 8
+#| fig-height: 7
+
+# ── Basemap layers ─────────────────────────────────────────────────────────
+states_map <- map_data("state") |>
+  filter(region %in% c("florida", "georgia", "south carolina",
+                       "alabama", "mississippi", "louisiana"))
+world_map  <- map_data("world") |>
+  filter(region %in% c("Cuba", "Mexico", "Bahamas"))
+
+# ── Bounding box ───────────────────────────────────────────────────────────
+xlim <- c(-85, -79)
+ylim <- c(24.75, 30.5)
+
+# ── Ocean label positions ──────────────────────────────────────────────────
+ocean_labels <- tibble(
+  label     = c("Gulf of Mexico", "Atlantic Ocean"),
+  longitude = c(-83.5,            -80.0),
+  latitude  = c(29.0,              29.5)
+)
+
+ggplot() +
+
+  # ── Land ──────────────────────────────────────────────────────────────────
+  geom_polygon(data = world_map,
+               aes(x = long, y = lat, group = group),
+               fill = "grey88", colour = "grey60", linewidth = 0.3) +
+  geom_polygon(data = states_map,
+               aes(x = long, y = lat, group = group),
+               fill = "grey88", colour = "grey60", linewidth = 0.3) +
+
+  # ── Ocean labels ──────────────────────────────────────────────────────────
+  geom_text(data = ocean_labels,
+            aes(x = longitude, y = latitude, label = label),
+            fontface = "italic", colour = "grey45", size = 5) +
+
+  # ── Collection points (size = n fish) ────────────────────────────────────
+  geom_point(
+    data = locs,
+    aes(x = longitude, y = latitude, size = n_fish),
+    shape  = 21,
+    fill   = "grey30",
+    colour = "white",
+    stroke = 0.4,
+    alpha  = 0.85
+  ) +
+
+  scale_size_continuous(
+    name   = "Fish sampled",
+    range  = c(2, 8),
+    breaks = c(1, 5, 10, 20)
+  ) +
+
+  coord_quickmap(xlim = xlim, ylim = ylim, expand = FALSE) +
+
+  scale_x_continuous(
+    breaks = seq(-86, -80, by = 2),
+    labels = function(x) paste0(abs(x), "°W")
+  ) +
+  scale_y_continuous(
+    breaks = seq(24, 30, by = 2),
+    labels = function(y) paste0(y, "°N")
+  ) +
+
+  labs(
+    x = NULL, y = NULL
+  ) +
+
+  theme_bw(base_size = 14) +
+  theme(
+    legend.position        = c(0.02, 0.02),
+    legend.justification   = c(0, 0),
+    legend.direction       = "vertical",
+    legend.background      = element_rect(fill = "white", colour = "grey70",
+                                          linewidth = 0.4),
+    legend.title           = element_text(size = 11),
+    legend.text            = element_text(size = 10),
+    legend.key             = element_blank(),
+    panel.grid.major       = element_line(colour = "grey80", linewidth = 0.3),
+    panel.grid.minor       = element_blank(),
+    axis.text              = element_text(size = 11)
+  )
+```
+
+---
+
+## Session info
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```

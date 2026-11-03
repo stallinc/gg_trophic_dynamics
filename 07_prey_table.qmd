@@ -1,0 +1,150 @@
+---
+# 07. Prey Table (Table S5)
+#
+# Builds the supplementary table of prey species identified in adult
+# Goliath Grouper stomachs, with percent frequency of occurrence (%FO)
+# calculated two ways: over non-empty stomachs and over all stomachs.
+#
+# Input:  data/df_diet_clean.rds (from 01_data_prep.qmd)
+# Output: 07_prey_table.docx (Word table, formatted for the manuscript)
+#
+# Manuscript output: Table S5.
+#
+# Rendered to .docx so the table can be pasted directly into the manuscript;
+# code is hidden (echo: false) and only the caption and table are printed.
+format:
+  docx: default
+execute:
+  warning: false
+  message: false
+  echo: false
+---
+
+```{r}
+#| label: packages
+
+library(tidyverse)
+library(flextable)   # Word-ready tables
+library(officer)     # fp_border() for table borders
+```
+
+```{r}
+#| label: build-table
+
+df_diet <- readRDS("data/df_diet_clean.rds")
+
+# Regions pooled; adults only
+df_adults <- df_diet |> filter(age_class == "adult")
+
+# ── Denominators ──────────────────────────────────────────────────────────
+# Non-empty: adults with at least one weighed prey item
+n_nonempty <- df_adults |>
+  filter(!is.na(prey_weight_g)) |>
+  distinct(fish_id) |>
+  nrow()
+
+# All: every adult stomach examined, including empty ones
+n_all <- df_adults |>
+  distinct(fish_id) |>
+  nrow()
+
+# ── Taxonomy + EI lookup (one row per species) ────────────────────────────
+# Haemulon aurolineatum (tomtate) is recoded as not economically important.
+spp_lookup <- df_diet |>
+  filter(!is.na(prey_species)) |>
+  distinct(prey_broad_taxonomy, prey_family, prey_species, economically_important) |>
+  group_by(prey_species) |>
+  slice(1) |>
+  ungroup() |>
+  mutate(
+    economically_important = if_else(
+      prey_species == "Haemulon_aurolineatum", "No",
+      as.character(economically_important)
+    )
+  )
+
+# ── %FO per species (adults, combined regions) ────────────────────────────
+# A species counts once per fish regardless of how many individuals were found.
+fo_spp <- df_adults |>
+  filter(!is.na(prey_weight_g), !is.na(prey_species)) |>
+  distinct(fish_id, prey_species) |>
+  count(prey_species, name = "n_occur") |>
+  mutate(
+    fo_nonempty = round(n_occur / n_nonempty * 100, 1),
+    fo_all      = round(n_occur / n_all      * 100, 1)
+  ) |>
+  select(-n_occur) |>
+  left_join(spp_lookup, by = "prey_species") |>
+  arrange(prey_broad_taxonomy, prey_family, prey_species) |>
+  mutate(
+    is_ei               = !is.na(economically_important) & economically_important == "Yes",
+    prey_species        = str_replace_all(prey_species,        "_", " "),
+    prey_family         = str_replace_all(prey_family,         "_", " "),
+    prey_broad_taxonomy = str_replace_all(prey_broad_taxonomy, "_", " ")
+  ) |>
+  select(prey_broad_taxonomy, prey_family, prey_species, fo_nonempty, fo_all, is_ei)
+
+# ── Format as a flextable ─────────────────────────────────────────────────
+hline <- fp_border(width = 1, color = "black")
+
+ft <- flextable(
+  fo_spp |> select(-is_ei),
+  col_keys = c("prey_broad_taxonomy", "prey_family", "prey_species",
+               "fo_nonempty", "fo_all")
+) |>
+  set_header_labels(
+    prey_broad_taxonomy = "Broad Taxonomy",
+    prey_family         = "Family",
+    prey_species        = "Species",
+    fo_nonempty         = "%FO¹",
+    fo_all              = "%FO²"
+  ) |>
+
+  # ── Species italic, EI rows bold ─────────────────────────────────────────
+  italic(j = "prey_species", part = "body") |>
+  bold(i = which(fo_spp$is_ei), part = "body") |>
+
+  # ── Alignment ────────────────────────────────────────────────────────────
+  bold(part = "header") |>
+  align(part = "header", align = "left") |>
+  align(j = c("fo_nonempty", "fo_all"), part = "body", align = "center") |>
+
+  # ── Column widths (inches) ───────────────────────────────────────────────
+  width(j = "prey_broad_taxonomy", width = 1.4) |>
+  width(j = "prey_family",         width = 1.4) |>
+  width(j = "prey_species",        width = 1.9) |>
+  width(j = "fo_nonempty",         width = 0.9) |>
+  width(j = "fo_all",              width = 0.9) |>
+
+  # ── Borders: remove all, then add single line below header ───────────────
+  border_remove() |>
+  hline_bottom(part = "header", border = hline) |>
+
+  # ── Font ─────────────────────────────────────────────────────────────────
+  font(fontname = "Times New Roman", part = "all") |>
+  fontsize(size = 12, part = "all") |>
+
+  # ── Tighten row spacing ───────────────────────────────────────────────────
+  padding(padding.top = 1, padding.bottom = 1, part = "all") |>
+  line_spacing(space = 1, part = "all") |>
+
+  # ── Autofit layout ────────────────────────────────────────────────────────
+  set_table_properties(layout = "autofit")
+
+caption_text <- paste0(
+  "Table S5. Prey species identified from stomach contents of adult ",
+  "goliath grouper (Epinephelus itajara), Gulf of Mexico and Atlantic combined. ",
+  "Bold = economically important prey; species names in italics. ",
+  "Haemulon aurolineatum treated as not economically important. ",
+  "¹%FO calculated over non-empty stomachs (n = ", n_nonempty, " fish with ≥ 1 prey item). ",
+  "²%FO calculated over all stomachs examined (n = ", n_all, " fish)."
+)
+```
+
+`r caption_text`
+
+```{r}
+#| label: print-table
+
+ft
+```

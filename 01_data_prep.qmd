@@ -1,0 +1,172 @@
+---
+title: "01. Data Preparation"
+subtitle: "Goliath Grouper trophic dynamics"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    self-contained: true
+execute:
+  warning: false
+  message: false
+---
+
+## Overview
+
+Loads the raw stomach content table, checks factor levels and prey summaries,
+applies the exclusions shared by every downstream script, and saves the cleaned
+dataset that all other scripts read.
+
+**Input:** `data/df_diet.xlsx`. Long format, one row per prey item per fish.
+Fish with empty stomachs appear as a single row with `NA` prey fields.
+
+**Output:** `data/df_diet_clean.rds`
+
+**Run order:** this script must be rendered first. Scripts 02 to 07 read
+`data/df_diet_clean.rds`.
+
+### Column notes
+
+- **`stomach_contents`**: Y = stomach contents were present; N = stomach was
+  empty. Rows with N have `NA` for all prey fields and drop out of the
+  downstream analyses that filter on `prey_weight_g`.
+- **`region`**: fish with no recorded region are excluded from the cleaned
+  dataset (see below). Region is unknown for these individuals and cannot be
+  reliably inferred.
+- **`fish_invert_category`**: prey class (fish or invertebrate) crossed with
+  economic importance (EI or NEI), giving `fish_ei`, `fish_nei`, `invert_ei`,
+  and `invert_nei`.
+
+---
+
+## Setup
+
+```{r}
+#| label: packages
+
+library(tidyverse)
+library(openxlsx)   # read.xlsx()
+library(skimr)      # skim() column summaries
+library(janitor)    # clean_names()
+```
+
+## Load data
+
+```{r}
+#| label: load-data
+
+# clean_names() converts column headers to snake_case
+df_diet <- read.xlsx("data/df_diet.xlsx") |>
+  clean_names()
+
+glimpse(df_diet)
+```
+
+## Basic summaries
+
+```{r}
+#| label: skim
+
+skim(df_diet)
+```
+
+## Check factor levels
+
+```{r}
+#| label: factor-checks
+
+df_diet |> count(region, sort = TRUE)   # NAs here are excluded below
+df_diet |> count(age_class)
+df_diet |> count(sex)
+df_diet |> count(fish_invert_category)
+df_diet |> count(economically_important)
+df_diet |> count(stomach_contents)
+```
+
+## Prey summaries
+
+```{r}
+#| label: prey-summaries
+
+# Number of distinct categories at each prey resolution
+df_diet |> summarise(
+  n_prey_codes = n_distinct(prey_code),
+  n_broad_taxa = n_distinct(prey_broad_taxonomy),
+  n_fi_cats    = n_distinct(fish_invert_category)
+)
+
+# Prey ranked by total mass across all stomachs
+df_diet |>
+  group_by(prey_code, prey_common_name, prey_broad_taxonomy) |>
+  summarise(
+    total_weight_g = sum(prey_weight_g, na.rm = TRUE),
+    n_occurrences  = n(),
+    .groups = "drop"
+  ) |>
+  arrange(desc(total_weight_g)) |>
+  print(n = 30)
+```
+
+## Fish sampled per region
+
+```{r}
+#| label: fish-per-region
+
+df_diet |>
+  distinct(fish_id, region) |>
+  count(region, name = "n_fish")
+```
+
+## Save cleaned object for downstream scripts
+
+```{r}
+#| label: save
+
+# Prey codes excluded from all downstream analyses:
+#   UI_crab, UI_decapod, UI_fish: unidentified prey of limited analytical value
+#   turtle: not a dietary prey item of interest
+exclude_prey <- c("UI_crab", "UI_decapod", "UI_fish", "turtle")
+
+# Report how many fish and rows the exclusions remove
+n_na_region <- df_diet |>
+  distinct(fish_id, region) |>
+  filter(is.na(region)) |>
+  nrow()
+
+n_excl_prey <- df_diet |>
+  filter(prey_code %in% exclude_prey) |>
+  nrow()
+
+cat(n_na_region, "fish with unknown region excluded from cleaned dataset.\n")
+cat(n_excl_prey, "prey rows excluded (UI_crab, UI_decapod, UI_fish, turtle).\n")
+
+# Apply exclusions and convert key grouping columns to factors
+df_diet_clean <- df_diet |>
+  filter(!is.na(region),
+         !prey_code %in% exclude_prey) |>
+  mutate(
+    region                 = factor(region),
+    age_class              = factor(age_class),
+    sex                    = factor(sex),
+    fish_invert_category   = factor(fish_invert_category),
+    economically_important = factor(economically_important),
+    stomach_contents       = factor(stomach_contents)
+  )
+
+cat("Fish retained:", n_distinct(df_diet_clean$fish_id), "\n")
+cat("Rows retained:", nrow(df_diet_clean), "\n")
+
+saveRDS(df_diet_clean, "data/df_diet_clean.rds")
+```
+
+---
+
+## Session info
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```

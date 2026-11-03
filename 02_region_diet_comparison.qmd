@@ -1,0 +1,541 @@
+---
+title: "02. Regional Diet Comparison (Gulf vs. Atlantic)"
+subtitle: "Goliath Grouper trophic dynamics"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    self-contained: true
+execute:
+  warning: false
+  message: false
+---
+
+## Overview
+
+Tests whether the diet composition of Goliath Grouper differed between the
+Gulf and Atlantic regions using PERMANOVA (`adonis2`, Bray–Curtis dissimilarity
+on prey weight) followed by Canonical Analysis of Principal Coordinates (CAP,
+`capscale`) for constrained ordination and visualization.
+
+Only adult fish are included; juveniles are excluded because their diet and
+habitat use differ substantially from adults. Fish from the Ten Thousand
+Islands (`gom-ten_thousand_islands`) are also dropped by the region filter,
+although all of them are juveniles and are already removed by the adult filter.
+
+Analyses are run at three taxonomic resolutions:
+
+1. **Prey code**: finest level (individual taxa)
+2. **Prey broad taxonomy**: intermediate level
+3. **Fish/invertebrate category**: coarsest level (functional categories)
+
+**Input:** `data/df_diet_clean.rds` (from `01_data_prep.qmd`)
+
+**Manuscript outputs:** Table S2 (summary table at the end of this document)
+and Figures S4 to S6 (CAP plots for the three resolutions).
+
+---
+
+## Setup
+
+```{r}
+#| label: packages
+
+library(tidyverse)
+library(vegan)     # adonis2(), betadisper(), capscale()
+library(ggrepel)   # geom_text_repel() for prey labels on CAP biplots
+```
+
+## Load data
+
+```{r}
+#| label: load-data
+
+df_diet <- readRDS("data/df_diet_clean.rds") |>
+  filter(region %in% c("atlantic", "gulf")) |>   # drop Ten Thousand Islands
+  filter(age_class == "adult") |>                # adults only
+  mutate(region = droplevels(region))            # remove unused factor levels
+```
+
+---
+
+## Helper functions
+
+```{r}
+#| label: helpers
+
+# ── Build community matrix ────────────────────────────────────────────────────
+# Pivots long diet data into a fish × prey-category matrix of summed weights.
+# Fish with zero total prey weight are excluded (empty stomachs add no
+# information to Bray–Curtis ordinations).
+
+build_comm_matrix <- function(data, prey_col) {
+  prey_col <- sym(prey_col)
+
+  # Aggregate weight per fish × prey category
+  agg <- data |>
+    filter(!is.na(prey_weight_g), !is.na(!!prey_col)) |>
+    group_by(fish_id, !!prey_col) |>
+    summarise(weight = sum(prey_weight_g, na.rm = TRUE), .groups = "drop")
+
+  # Pivot to wide
+  comm_wide <- agg |>
+    pivot_wider(
+      names_from  = !!prey_col,
+      values_from = weight,
+      values_fill = 0
+    )
+
+  # Split into matrix and metadata (one region value per fish)
+  meta <- data |>
+    distinct(fish_id, region) |>
+    filter(fish_id %in% comm_wide$fish_id)
+
+  comm_wide <- comm_wide |>
+    left_join(meta, by = "fish_id") |>
+    filter(!is.na(region))            # keep only fish with known region
+
+  # Drop fish whose prey rows sum to zero (a safeguard; should not occur
+  # after the NA filter above)
+  mat <- comm_wide |>
+    select(-fish_id, -region) |>
+    as.matrix()
+
+  row_sums <- rowSums(mat)
+  keep <- row_sums > 0
+
+  list(
+    comm = mat[keep, ],
+    meta = comm_wide[keep, c("fish_id", "region")]
+  )
+}
+
+# ── Run PERMANOVA ─────────────────────────────────────────────────────────────
+# Bray–Curtis on raw prey mass; seed fixed so permutation p-values reproduce.
+run_permanova <- function(comm, meta, nperm = 9999) {
+  set.seed(42)
+  adonis2(
+    comm ~ region,
+    data         = meta,
+    method       = "bray",
+    permutations = nperm,
+    by           = "margin"
+  )
+}
+
+# ── Run CAP ──────────────────────────────────────────────────────────────────
+run_cap <- function(comm, meta) {
+  capscale(
+    comm ~ region,
+    data     = meta,
+    distance = "bray",
+    sqrt.dist = TRUE   # avoids negative eigenvalues from Bray–Curtis
+  )
+}
+
+# ── CAP biplot ────────────────────────────────────────────────────────────────
+# Returns a ggplot of the CAP ordination with:
+#   • semi-transparent individual fish points coloured by region
+#   • 95% ellipses per region
+#   • filled centroid diamonds with region labels
+#   • prey arrows (top n by loading magnitude)
+
+# Colour / shape palette; names must match lowercase region values in the data
+cap_colours <- c("atlantic" = "#3B7EC8", "gulf" = "#E07B39")
+cap_shapes  <- c("atlantic" = 16,        "gulf"  = 17)
+
+plot_cap <- function(cap_obj, meta, title, n_arrows = 10) {
+
+  n_cap <- length(cap_obj$CCA$eig)
+
+  # ── 2+ constrained axes: standard 2-D biplot ──────────────────────────────
+  if (n_cap >= 2) {
+
+    site_raw <- scores(cap_obj, display = "sites",   choices = c(1, 2))
+    sp_raw   <- scores(cap_obj, display = "species", choices = c(1, 2))
+    eig_all  <- eigenvals(cap_obj)
+    pvar     <- round(eig_all / sum(abs(eig_all)) * 100, 1)
+    xlab <- paste0("CAP1 (", pvar[1], "% variance explained)")
+    ylab <- paste0("CAP2 (", pvar[2], "% variance explained)")
+
+    site_sc   <- as.data.frame(site_raw) |> bind_cols(meta)
+    centroids <- site_sc |>
+      group_by(region) |>
+      summarise(CAP1 = mean(CAP1), CAP2 = mean(CAP2), .groups = "drop")
+
+    sp_sc <- as.data.frame(sp_raw) |>
+      rownames_to_column("prey") |>
+      mutate(mag = sqrt(CAP1^2 + CAP2^2)) |>
+      slice_max(mag, n = n_arrows)
+
+    arrow_scale <- max(abs(c(site_sc$CAP1, site_sc$CAP2))) /
+                   max(sp_sc$mag) * 0.70
+    sp_sc <- sp_sc |>
+      mutate(CAP1_scaled = CAP1 * arrow_scale,
+             CAP2_scaled = CAP2 * arrow_scale)
+
+    return(
+      ggplot(site_sc, aes(x = CAP1, y = CAP2)) +
+        stat_ellipse(aes(colour = region), level = 0.95,
+                     linetype = "dashed", linewidth = 0.8) +
+        geom_point(aes(colour = region, shape = region),
+                   size = 1.8, alpha = 0.35) +
+        geom_hline(yintercept = 0, linetype = "dotted", colour = "grey60") +
+        geom_vline(xintercept = 0, linetype = "dotted", colour = "grey60") +
+        geom_segment(
+          data = sp_sc,
+          aes(x = 0, y = 0, xend = CAP1_scaled, yend = CAP2_scaled),
+          arrow = arrow(length = unit(0.25, "cm"), type = "closed"),
+          colour = "grey25", linewidth = 0.55
+        ) +
+        geom_text_repel(
+          data = sp_sc,
+          aes(x = CAP1_scaled, y = CAP2_scaled, label = prey),
+          size = 3.2, colour = "grey15", fontface = "italic",
+          max.overlaps = 25, box.padding = 0.4
+        ) +
+        geom_point(
+          data = centroids,
+          aes(x = CAP1, y = CAP2, fill = region),
+          shape = 23, size = 6, colour = "white", stroke = 1.2
+        ) +
+        geom_label(
+          data = centroids,
+          aes(x = CAP1, y = CAP2, label = toupper(region), colour = region),
+          vjust = -1.1, fontface = "bold", size = 3.5,
+          fill = alpha("white", 0.75), label.size = 0.3
+        ) +
+        scale_colour_manual(values = cap_colours, name = "Region") +
+        scale_fill_manual(  values = cap_colours, name = "Region") +
+        scale_shape_manual( values = cap_shapes,  name = "Region") +
+        labs(title = title, x = xlab, y = ylab) +
+        theme_bw(base_size = 12) +
+        theme(
+          legend.position  = "none",
+          plot.title       = element_text(face = "bold"),
+          panel.grid.minor = element_blank()
+        )
+    )
+  }
+
+  # ── 1 constrained axis: CAP1 (x) × residual axis (y, "Jittered axis") ─────
+  # With only 2 groups there is exactly 1 constrained axis. The first
+  # unconstrained residual axis provides vertical spread so points are readable
+  # and ellipses can be drawn — following the convention in Schram et al. 2024.
+  # The y-axis is labeled "Jittered axis" to signal it carries no group signal.
+
+  res_matrix <- cap_obj$CA$u[, 1, drop = FALSE]
+  colnames(res_matrix) <- "jitter_y"
+
+  site_raw <- cbind(
+    scores(cap_obj, display = "sites", choices = 1),
+    res_matrix
+  )
+  colnames(site_raw) <- c("CAP1", "jitter_y")
+
+  site_sc   <- as.data.frame(site_raw) |> bind_cols(meta)
+  centroids <- site_sc |>
+    group_by(region) |>
+    summarise(CAP1 = mean(CAP1), jitter_y = mean(jitter_y), .groups = "drop")
+
+  # Species scores: CAP1 from constrained axis; y = 0 (no residual component)
+  sp_sc <- scores(cap_obj, display = "species", choices = 1) |>
+    as.data.frame() |>
+    rownames_to_column("prey") |>
+    mutate(abs_cap1 = abs(CAP1)) |>
+    slice_max(abs_cap1, n = n_arrows)
+
+  arrow_scale <- max(abs(site_sc$CAP1)) / max(abs(sp_sc$CAP1)) * 0.70
+  sp_sc <- sp_sc |>
+    mutate(CAP1_scaled = CAP1 * arrow_scale, jitter_end = 0)
+
+  eig_cap <- cap_obj$CCA$eig[1]
+  total   <- sum(abs(eigenvals(cap_obj)))
+  xlab    <- paste0("CAP1 (", round(eig_cap / total * 100, 1), "% variance explained)")
+
+  ggplot(site_sc, aes(x = CAP1, y = jitter_y)) +
+
+    stat_ellipse(aes(colour = region), level = 0.95,
+                 linetype = "dashed", linewidth = 0.8) +
+
+    geom_point(aes(colour = region, shape = region),
+               size = 1.8, alpha = 0.45) +
+
+    geom_hline(yintercept = 0, linetype = "dotted", colour = "grey60") +
+    geom_vline(xintercept = 0, linetype = "dotted", colour = "grey60") +
+
+    geom_segment(
+      data = sp_sc,
+      aes(x = 0, y = 0, xend = CAP1_scaled, yend = jitter_end),
+      arrow = arrow(length = unit(0.25, "cm"), type = "closed"),
+      colour = "grey25", linewidth = 0.55
+    ) +
+    geom_label(
+      data = sp_sc,
+      aes(x = CAP1_scaled, y = jitter_end, label = prey),
+      size = 3.0, colour = "grey15", fontface = "italic",
+      fill = alpha("white", 0.80), label.size = 0.25,
+      label.padding = unit(0.15, "lines")
+    ) +
+
+    geom_point(
+      data = centroids,
+      aes(x = CAP1, y = jitter_y, fill = region),
+      shape = 23, size = 6, colour = "white", stroke = 1.2
+    ) +
+    geom_label(
+      data = centroids,
+      aes(x = CAP1, y = jitter_y, label = toupper(region), colour = region),
+      vjust = -1.1, fontface = "bold", size = 3.5,
+      fill = alpha("white", 0.75), label.size = 0.3
+    ) +
+
+    scale_colour_manual(values = cap_colours, name = "Region") +
+    scale_fill_manual(  values = cap_colours, name = "Region") +
+    scale_shape_manual( values = cap_shapes,  name = "Region") +
+
+    labs(title = title, x = xlab, y = "Jittered axis") +
+    theme_bw(base_size = 12) +
+    theme(
+      legend.position  = "none",
+      plot.title       = element_text(face = "bold"),
+      panel.grid.minor = element_blank()
+    )
+}
+```
+
+---
+
+## 1. Prey code level
+
+### Build community matrix
+
+```{r}
+#| label: prey-code-matrix
+
+pc <- build_comm_matrix(df_diet, "prey_code")
+
+cat("Fish included:", nrow(pc$meta), "\n")
+cat("Prey codes:   ", ncol(pc$comm), "\n")
+pc$meta |> count(region)
+```
+
+### PERMANOVA
+
+```{r}
+#| label: prey-code-permanova
+
+perm_pc <- run_permanova(pc$comm, pc$meta)
+perm_pc
+```
+
+### Multivariate dispersion (PERMDISP)
+
+Before interpreting PERMANOVA, check whether within-group dispersions are
+homogeneous (the multivariate analogue of Levene's test).
+
+```{r}
+#| label: prey-code-permdisp
+
+dist_pc   <- vegdist(pc$comm, method = "bray")
+disp_pc   <- betadisper(dist_pc, pc$meta$region)
+permutest(disp_pc, permutations = 9999)
+plot(disp_pc, main = "PERMDISP – Prey Code")
+```
+
+### CAP
+
+```{r}
+#| label: prey-code-cap
+
+cap_pc <- run_cap(pc$comm, pc$meta)
+summary(cap_pc)
+anova(cap_pc, permutations = 9999)          # overall model
+anova(cap_pc, by = "axis", permutations = 9999)  # axis-by-axis
+```
+
+### CAP plot
+
+```{r}
+#| label: prey-code-cap-plot
+#| fig-width: 8
+#| fig-height: 6
+
+plot_cap(cap_pc, pc$meta,
+         title = "CAP - Individual taxa",
+         n_arrows = 10)
+```
+
+---
+
+## 2. Prey broad taxonomy level
+
+### Build community matrix
+
+```{r}
+#| label: broad-tax-matrix
+
+bt <- build_comm_matrix(df_diet, "prey_broad_taxonomy")
+
+cat("Fish included:      ", nrow(bt$meta), "\n")
+cat("Broad taxonomy cats:", ncol(bt$comm), "\n")
+bt$meta |> count(region)
+```
+
+### PERMANOVA
+
+```{r}
+#| label: broad-tax-permanova
+
+perm_bt <- run_permanova(bt$comm, bt$meta)
+perm_bt
+```
+
+### PERMDISP
+
+```{r}
+#| label: broad-tax-permdisp
+
+dist_bt <- vegdist(bt$comm, method = "bray")
+disp_bt <- betadisper(dist_bt, bt$meta$region)
+permutest(disp_bt, permutations = 9999)
+plot(disp_bt, main = "PERMDISP – Broad Taxonomy")
+```
+
+### CAP
+
+```{r}
+#| label: broad-tax-cap
+
+cap_bt <- run_cap(bt$comm, bt$meta)
+summary(cap_bt)
+anova(cap_bt, permutations = 9999)
+anova(cap_bt, by = "axis", permutations = 9999)
+```
+
+### CAP plot
+
+```{r}
+#| label: broad-tax-cap-plot
+#| fig-width: 8
+#| fig-height: 6
+
+plot_cap(cap_bt, bt$meta,
+         title = "CAP - Broad taxa",
+         n_arrows = ncol(bt$comm))   # show all categories at this level
+```
+
+---
+
+## 3. Fish / invertebrate category level
+
+### Build community matrix
+
+```{r}
+#| label: fi-cat-matrix
+
+fi <- build_comm_matrix(df_diet, "fish_invert_category")
+
+cat("Fish included:     ", nrow(fi$meta), "\n")
+cat("FI categories:     ", ncol(fi$comm), "\n")
+fi$meta |> count(region)
+```
+
+### PERMANOVA
+
+```{r}
+#| label: fi-cat-permanova
+
+perm_fi <- run_permanova(fi$comm, fi$meta)
+perm_fi
+```
+
+### PERMDISP
+
+```{r}
+#| label: fi-cat-permdisp
+
+dist_fi <- vegdist(fi$comm, method = "bray")
+disp_fi <- betadisper(dist_fi, fi$meta$region)
+permutest(disp_fi, permutations = 9999)
+plot(disp_fi, main = "PERMDISP – Fish/Invert Category")
+```
+
+### CAP
+
+```{r}
+#| label: fi-cat-cap
+
+cap_fi <- run_cap(fi$comm, fi$meta)
+summary(cap_fi)
+anova(cap_fi, permutations = 9999)
+anova(cap_fi, by = "axis", permutations = 9999)
+```
+
+### CAP plot
+
+```{r}
+#| label: fi-cat-cap-plot
+#| fig-width: 8
+#| fig-height: 6
+
+plot_cap(cap_fi, fi$meta,
+         title = "CAP - Functional categories",
+         n_arrows = ncol(fi$comm))   # show all categories at this level
+```
+
+---
+
+## Summary table (Table S2)
+
+```{r}
+#| label: summary-table
+
+# Pull F, R², and p for the region term from each adonis2 result
+extract_permanova <- function(res, label) {
+  tibble(
+    Level   = label,
+    F_value = round(res$F[1], 3),
+    R2      = round(res$R2[1], 3),
+    p_value = res$`Pr(>F)`[1]
+  )
+}
+
+bind_rows(
+  extract_permanova(perm_pc, "Prey code"),
+  extract_permanova(perm_bt, "Broad taxonomy"),
+  extract_permanova(perm_fi, "Fish/invert category")
+) |>
+  knitr::kable(caption = "PERMANOVA results: Gulf vs. Atlantic by prey weight (Bray–Curtis, 9999 permutations)")
+```
+
+---
+
+## Notes on interpretation
+
+- **PERMANOVA** (`adonis2`) tests whether region-group centroids in
+  multivariate prey-weight space differ. Significant results indicate
+  compositional differences in diet between Gulf and Atlantic fish.
+- **PERMDISP** (`betadisper`) tests homogeneity of within-group dispersion.
+  If dispersion differs significantly between regions, the PERMANOVA result
+  may partly reflect differences in variability rather than location shifts.
+  Interpret PERMANOVA cautiously in that case.
+- **CAP** (`capscale`) is a constrained ordination that maximally separates
+  groups defined by `region`. The axes are linear combinations of prey
+  categories that best discriminate Gulf from Atlantic fish. Arrow length and
+  direction indicate each prey category's contribution to the separation.
+- All analyses use **Bray–Curtis dissimilarity** on raw prey weights (grams).
+  `sqrt.dist = TRUE` in `capscale` corrects for potential negative
+  eigenvalues that can arise with Bray–Curtis.
+
+---
+
+## Session info
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```

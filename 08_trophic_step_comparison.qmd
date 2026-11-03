@@ -1,0 +1,483 @@
+---
+title: "08. Trophic Step Test Against Florida Groupers and Snappers"
+subtitle: "Goliath Grouper trophic dynamics"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    self-contained: true
+execute:
+  warning: false
+  message: false
+---
+
+## Overview
+
+Tests whether Goliath Grouper (GG) white muscle δ¹⁵N sits a full trophic step
+above groupers and snappers they are purported to prey on. If GG regularly ate
+these species, GG δ¹⁵N should exceed theirs by roughly one trophic
+discrimination factor (TDF).
+
+**Inputs:**
+
+- `data/df_sia_gg_prey.csv`: isotope values measured in this study, one row
+  per sample. `sample_type` is `goliath_grouper` (white muscle δ¹⁵N and δ¹³C)
+  or `prey` (δ¹⁵N of prey recovered from Goliath Grouper stomachs).
+- `data/df_sia_literature.csv`: published species-level mean, SD, and n for
+  Gulf of Mexico and South Atlantic fishes, with full citations, one row per
+  species per study.
+
+**Outputs** (written to `outputs/`):
+
+- `trophic_step_overview_d15N.png`: Figure 4
+- `trophic_step_forest_d15N.png`: forest plot of the one-sided tests
+- `trophic_step_reference_florida.csv`: filtered reference records
+- `trophic_step_tests.csv`: test results
+
+**Manuscript outputs:** Figure 4 and the stable isotope Results.
+
+**Why filter so strictly:** δ¹⁵N baselines differ among regions by more than a
+trophic step. Red Snapper muscle ranges from about 11.5‰ on the West Florida
+Shelf to about 17‰ off Texas, and Bahamas and Belize reef fishes run 2 to 4‰
+lower than Florida. Comparisons are therefore restricted to Florida waters and
+made within region (Gulf GG vs. eastern Gulf references; Atlantic GG vs.
+Atlantic references). Records are pooled across studies only for display, never
+into a single species mean.
+
+**Inclusion rules for reference records:**
+
+| Rule | Excludes |
+|---|---|
+| Location in eastern Gulf (Florida) or Florida / South Atlantic Bight | Western and northern Gulf, Caribbean, Bahamas, Brazil, NW Atlantic |
+| Muscle tissue | Fin clip, fin ray, blood, plasma, tooth collagen, baselines |
+| Teleosts only | Sharks, rays |
+| n ≥ 5 (figure); n ≥ 3 with SD reported (tests) | Small or incomplete summaries |
+
+**Test:** One-sided Welch t-test of the GG minus reference mean difference
+against a threshold Δ, computed from raw GG values and the published reference
+mean, SD, and n.
+
+> H₀: μ_GG − μ_ref ≥ Δ (GG is at least one trophic step above the reference)
+>
+> Hₐ: μ_GG − μ_ref < Δ (GG is less than one trophic step above the reference)
+
+H₀ is rejected when the 90% CI upper bound on the difference falls below Δ
+(one-sided α = 0.05), matching the logic in `05_equivalence_tests.qmd`.
+
+**Thresholds (Δ):**
+
+- **3.4‰**: the conventional mean TDF for δ¹⁵N (Post 2002).
+- **2.5‰**: a conservative value reflecting the smaller TDF expected for
+  high trophic level predators feeding on enriched prey (Hussey et al. 2014).
+
+---
+
+## Setup
+
+```{r}
+#| label: packages
+
+library(tidyverse)
+library(knitr)      # kable() tables
+
+# ── Trophic step thresholds (‰) ───────────────────────────────────────────
+tdf_thresholds <- c(3.4, 2.5)
+
+# ── Species treated as purported GG prey (grouper / snapper) ──────────────
+focal_species <- c("Gag", "Red Grouper", "Scamp", "Red Snapper",
+                   "Graysby", "Gray Snapper")
+```
+
+---
+
+## Load and prepare our GG data
+
+Quality control: δ¹⁵N values outside 5 to 25‰ are removed as instrument or
+data entry errors (two fish carry an implausible δ¹⁵N of 160‰). Fish from the
+Ten Thousand Islands are **excluded**: their isotope values (mean δ¹⁵N about
+11.4‰, δ¹³C about −19.4‰) indicate a distinct mangrove/estuarine food web
+that is not comparable to shelf reference data. Fish with no recorded region
+are also excluded.
+
+```{r}
+#| label: load-gg
+
+# Isotope samples measured in this study (Goliath Grouper and their prey)
+sia_ours <- read.csv("data/df_sia_gg_prey.csv", na.strings = c("", "NA"))
+
+# One row per fish: white muscle values
+df_gg <- sia_ours |>
+  filter(sample_type == "goliath_grouper",
+         region %in% c("gulf", "atlantic")) |>
+  # remove biologically implausible values (instrument/data-entry errors)
+  filter(!is.na(d15N), d15N > 5, d15N < 25) |>
+  mutate(panel = if_else(region == "gulf", "Eastern Gulf (Florida)",
+                         "Atlantic (Florida / SAB)"))
+
+df_gg |>
+  group_by(region) |>
+  summarise(n = n(),
+            d15N_mean = mean(d15N), d15N_sd = sd(d15N),
+            d15N_min  = min(d15N),  d15N_max = max(d15N)) |>
+  kable(digits = 2, caption = "GG white muscle δ¹⁵N used in comparisons")
+```
+
+---
+
+## Load and filter published reference data
+
+```{r}
+#| label: load-ref
+
+# Published species-level summaries (one row per species per study)
+ref_raw <- read.csv("data/df_sia_literature.csv", na.strings = c("", "NA"))
+
+ref <- ref_raw |>
+  select(
+    region_reported,
+    group      = taxonomic_group,
+    scientific_name,
+    common_raw = common_name_notes,
+    n,
+    tissue     = tissue_type,
+    location   = study_location,
+    citation   = full_citation,
+    d15N_mean,
+    d15N_sd
+  ) |>
+  mutate(
+    # short study label, e.g. "Stallings 2015" (first author + first year)
+    study  = paste(sub(",.*", "", citation),
+                   regmatches(citation, regexpr("[0-9]{4}", citation))),
+    # strip life stage / site / "(reference)" notes from common names
+    common = common_raw |> sub(" - .*", "", x = _) |> sub("[(].*", "", x = _) |>
+      trimws() |> recode("Gag Grouper" = "Gag")
+  )
+
+cat("Total reference rows:", nrow(ref), "\n")
+```
+
+```{r}
+#| label: filter-ref
+
+# ── Assign Florida panels; everything else is out of region ───────────────
+ref_fl <- ref |>
+  mutate(
+    panel = case_when(
+      grepl("Eastern Gulf|Big Bend|West Florida", location) ~ "Eastern Gulf (Florida)",
+      grepl("Sinkus", study)                              ~ "Atlantic (Florida / SAB)",
+      grepl("Broward", location)                          ~ "Atlantic (Florida / SAB)",
+      TRUE                                                ~ NA_character_
+    ),
+    excl_reason = case_when(
+      is.na(panel)                                         ~ "outside Florida",
+      grepl("NOT muscle|algae|particulate", tissue)        ~ "not muscle",
+      group %in% c("Shark", "Ray")                         ~ "elasmobranch",
+      is.na(d15N_mean)                                     ~ "no d15N value",
+      TRUE                                                 ~ NA_character_
+    )
+  )
+
+ref_fl |>
+  count(excl_reason = replace_na(excl_reason, "retained")) |>
+  kable(caption = "Reference rows retained and excluded, by first failing rule")
+
+# Records passing every rule; label grouper / snapper vs. other teleosts
+ref_all <- ref_fl |>
+  filter(is.na(excl_reason)) |>
+  select(panel, common, study, n, d15N_mean, d15N_sd, tissue, location) |>
+  mutate(role = if_else(common %in% focal_species, "Grouper / snapper", "Other teleost"))
+```
+
+Blanar et al. (2021) is the only Florida Atlantic reef fish source with
+grouper or snapper values; only Graysby (n = 11) and Gray Snapper (n = 3) have
+an SD reported, so only those two enter the tests. Lane and Yellowtail
+Snapper (n = 1 each) are retained in `ref_all` but are dropped from the
+figure and tests by the sample size rules.
+
+```{r}
+#| label: ref-focal-table
+
+ref_all |>
+  filter(role == "Grouper / snapper") |>
+  select(panel, common, study, n, d15N_mean, d15N_sd, tissue) |>
+  kable(digits = 2, caption = "Florida grouper and snapper reference records")
+```
+
+---
+
+## Load GG stomach prey isotope data
+
+Prey items recovered from GG stomachs and analyzed for δ¹⁵N (rows of
+`data/df_sia_gg_prey.csv` with `sample_type == "prey"`). These show where GG's actual diet sits relative to
+GG and to the published reference fishes. Ten Thousand Islands (TTI) samples
+are excluded to match the GG data, as is one green turtle sample with no
+specimen ID or basin.
+
+Several prey items often come from the same stomach (e.g., 14 scads from one
+GG), so items are not independent. Both the item count and the number of GG
+stomachs are reported.
+
+```{r}
+#| label: load-prey
+
+prey_common <- c(
+  ACRI = "Speckled swimming crab", CFLA = "Box crab (Calappa spp.)",
+  CSAP = "Blue crab", DPUN = "Scads (Decapterus spp.)",
+  DTAB = "Scads (Decapterus spp.)", DTABL = "Scads (Decapterus spp.)",
+  HEPH = "Calico box crab", MMER = "Stone crab",
+  PARG = "Caribbean spiny lobster", PDIO = "Giant hermit crab",
+  PGIB = "Iridescent swimming crab", SAUR = "Spanish sardine",
+  SNOD = "Ridged slipper lobster", OCTOPUS = "Octopus",
+  `DIODONTIDAE SP.` = "Porcupinefish (Diodontidae)"
+)
+
+# source_specimen_id is the GG label used when the prey were processed; it is
+# complete for every prey item, whereas fish_id could not be matched for all.
+df_prey <- sia_ours |>
+  filter(sample_type == "prey",
+         region %in% c("gulf", "atlantic"), !is.na(d15N)) |>
+  transmute(
+    panel       = if_else(region == "gulf", "Eastern Gulf (Florida)",
+                          "Atlantic (Florida / SAB)"),
+    specimen_id = source_specimen_id,
+    prey_code,
+    common      = unname(prey_common[prey_code]),
+    d15N
+  )
+
+stopifnot(!anyNA(df_prey$common))   # every prey code has a common name
+
+prey_sum <- df_prey |>
+  group_by(panel, common) |>
+  summarise(n = n(), n_gg = n_distinct(specimen_id),
+            d15N_mean = mean(d15N), d15N_sd = sd(d15N), .groups = "drop") |>
+  mutate(study = "GG stomach", role = "GG stomach prey")
+
+prey_sum |>
+  arrange(panel, d15N_mean) |>
+  select(panel, common, n_items = n, n_gg, d15N_mean, d15N_sd) |>
+  kable(digits = 2, caption = "δ¹⁵N of prey recovered from GG stomachs (GOM and Atlantic)")
+```
+
+---
+
+## Figure: GG vs. Florida reference fishes and stomach prey (Figure 4)
+
+```{r}
+#| label: fig-overview
+#| fig-width: 8.5
+#| fig-height: 10.5
+
+panel_levels <- c("Eastern Gulf (Florida)", "Atlantic (Florida / SAB)")
+
+gg_sum <- df_gg |>
+  group_by(panel) |>
+  summarise(n = n(), d15N_mean = mean(d15N), d15N_sd = sd(d15N)) |>
+  mutate(common = "Goliath Grouper", study = "This study", role = "Goliath Grouper")
+
+plot_df <- ref_all |>
+  # n >= 5 keeps all tested records except Blanar Gray Snapper (n = 3)
+  filter(n >= 5 | (role == "Grouper / snapper" & n >= 3)) |>
+  bind_rows(gg_sum, prey_sum) |>
+  mutate(
+    label = if_else(role == "GG stomach prey",
+                    paste0(common, " (", study, ", n=", n,
+                           if_else(n == 1, " item / ", " items / "), n_gg, " GG)"),
+                    paste0(common, " (", study, ", n=", n, ")")),
+    panel = factor(panel, levels = panel_levels)
+  ) |>
+  arrange(panel, d15N_mean) |>
+  mutate(label = factor(label, levels = unique(label)))
+
+ref_lines <- gg_sum |>
+  transmute(panel = factor(panel, levels = panel_levels),
+            m = d15N_mean, lo = d15N_mean - d15N_sd, hi = d15N_mean + d15N_sd,
+            step_34 = d15N_mean - 3.4, step_25 = d15N_mean - 2.5)
+
+role_cols   <- c("Goliath Grouper" = "#D55E00", "GG stomach prey" = "#009E73",
+                 "Grouper / snapper" = "#0072B2", "Other teleost" = "#999999")
+role_shapes <- c("Goliath Grouper" = 18, "GG stomach prey" = 17,
+                 "Grouper / snapper" = 16, "Other teleost" = 1)
+
+p_overview <- ggplot(plot_df, aes(d15N_mean, label)) +
+  geom_rect(data = ref_lines, aes(xmin = lo, xmax = hi, ymin = -Inf, ymax = Inf),
+            inherit.aes = FALSE, fill = "#D55E00", alpha = 0.12) +
+  geom_vline(data = ref_lines, aes(xintercept = m), colour = "#D55E00", linewidth = 0.5) +
+  geom_vline(data = ref_lines, aes(xintercept = step_34),
+             linetype = "dashed", linewidth = 0.5, colour = "grey30") +
+  geom_vline(data = ref_lines, aes(xintercept = step_25),
+             linetype = "dotted", linewidth = 0.6, colour = "grey30") +
+  geom_errorbar(aes(xmin = d15N_mean - d15N_sd, xmax = d15N_mean + d15N_sd, colour = role),
+                width = 0, linewidth = 0.6, orientation = "y", na.rm = TRUE) +
+  geom_point(aes(colour = role, shape = role), size = 2.6) +
+  scale_colour_manual(values = role_cols, name = NULL) +
+  scale_shape_manual(values = role_shapes, name = NULL) +
+  facet_grid(panel ~ ., scales = "free_y", space = "free_y") +
+  labs(
+    x = expression(delta^15*N~"(‰), mean ± SD, muscle"), y = NULL,
+    caption = paste0(
+      "Shaded band: GG mean ± SD. Dashed: GG mean minus 3.4‰ (one trophic step).\n",
+      "Dotted: GG mean minus 2.5‰ (conservative step for high trophic level predators).\n",
+      "Prey of GG should sit near or left of these lines. Triangles: prey recovered\n",
+      "from GG stomachs (items from the same stomach are not independent)."
+    )
+  ) +
+  theme_minimal(base_size = 10) +
+  theme(legend.position    = "top",
+        panel.grid.minor   = element_blank(),
+        panel.grid.major.y = element_blank(),
+        strip.text.y       = element_text(angle = 0, face = "bold"),
+        plot.caption       = element_text(hjust = 0, colour = "grey30"))
+
+p_overview
+```
+
+---
+
+## One-sided tests: GG minus each grouper / snapper
+
+Each test pairs GG from one region with a grouper or snapper record from the
+same region. The Welch standard error and degrees of freedom combine the raw GG
+SD and n with the published reference SD and n.
+
+```{r}
+#| label: welch-fn
+
+# One-sided Welch test of (mean_gg - mean_ref) < delta from summary statistics.
+# Returns the difference, its 90% CI, and one-sided p-values for each delta.
+welch_step_test <- function(m1, s1, n1, m2, s2, n2, deltas) {
+  v1   <- s1^2 / n1
+  v2   <- s2^2 / n2
+  se   <- sqrt(v1 + v2)
+  df   <- (v1 + v2)^2 / (v1^2 / (n1 - 1) + v2^2 / (n2 - 1))
+  diff <- m1 - m2
+  t_c  <- qt(0.95, df)
+  out  <- tibble(diff = diff, se = se, df = df,
+                 ci90_lo = diff - t_c * se, ci90_hi = diff + t_c * se)
+  for (d in deltas) {
+    out[[paste0("p_", d)]] <- pt((diff - d) / se, df)
+  }
+  out
+}
+```
+
+```{r}
+#| label: run-tests
+
+gg_stats <- df_gg |>
+  group_by(panel) |>
+  summarise(gg_n = n(), gg_mean = mean(d15N), gg_sd = sd(d15N))
+
+step_tests <- ref_all |>
+  filter(role == "Grouper / snapper", !is.na(d15N_sd), n >= 3) |>
+  left_join(gg_stats, by = "panel") |>
+  rowwise() |>
+  mutate(welch_step_test(gg_mean, gg_sd, gg_n, d15N_mean, d15N_sd, n,
+                         tdf_thresholds)) |>
+  ungroup() |>
+  mutate(
+    below_3.4 = ci90_hi < 3.4,
+    below_2.5 = ci90_hi < 2.5
+  ) |>
+  arrange(factor(panel, levels = panel_levels), diff)
+
+step_tests |>
+  transmute(
+    Region = panel, Reference = common, Study = study, n,
+    `GG − ref (‰)` = diff, `90% CI low` = ci90_lo, `90% CI high` = ci90_hi,
+    `p (Δ = 3.4)`  = format.pval(p_3.4, digits = 2, eps = 1e-4),
+    `p (Δ = 2.5)`  = format.pval(p_2.5, digits = 2, eps = 1e-4),
+    `< 3.4`        = below_3.4,
+    `< 2.5`        = below_2.5
+  ) |>
+  kable(digits = 2,
+        caption = paste("One-sided Welch tests of H₀: GG − reference ≥ Δ.",
+                        "TRUE = 90% CI upper bound below Δ (reject H₀ at α = 0.05)."))
+```
+
+### Forest plot
+
+```{r}
+#| label: fig-forest
+#| fig-width: 7.5
+#| fig-height: 4
+
+p_forest <- step_tests |>
+  mutate(label = paste0(common, " (", study, ")"),
+         label = factor(label, levels = rev(unique(label))),
+         panel = factor(panel, levels = panel_levels)) |>
+  ggplot(aes(diff, label)) +
+  geom_vline(xintercept = 0, colour = "grey70") +
+  geom_vline(xintercept = 3.4, linetype = "dashed", colour = "grey30") +
+  geom_vline(xintercept = 2.5, linetype = "dotted", colour = "grey30", linewidth = 0.6) +
+  geom_errorbar(aes(xmin = ci90_lo, xmax = ci90_hi), width = 0,
+                orientation = "y", colour = "#0072B2", linewidth = 0.7) +
+  geom_point(colour = "#0072B2", size = 2.6) +
+  facet_grid(panel ~ ., scales = "free_y", space = "free_y") +
+  # coord_cartesian clips rather than drops wide CIs (Blanar Gray Snapper, n = 3)
+  coord_cartesian(xlim = c(-0.5, 4.6)) +
+  labs(x = expression("GG minus reference"~delta^15*N~"(‰), estimate and 90% CI"),
+       y = NULL,
+       caption = "Dashed: 3.4‰ trophic step. Dotted: 2.5‰ conservative step.") +
+  theme_minimal(base_size = 10) +
+  theme(panel.grid.minor   = element_blank(),
+        panel.grid.major.y = element_blank(),
+        strip.text.y       = element_text(angle = 0, face = "bold"),
+        plot.caption       = element_text(hjust = 0, colour = "grey30"))
+
+p_forest
+```
+
+---
+
+## Save outputs
+
+```{r}
+#| label: save
+
+dir.create("outputs", showWarnings = FALSE)
+
+ggsave("outputs/trophic_step_overview_d15N.png", p_overview,
+       width = 8.5, height = 10.5, dpi = 300, bg = "white")
+ggsave("outputs/trophic_step_forest_d15N.png", p_forest,
+       width = 7.5, height = 4, dpi = 300, bg = "white")
+write.csv(ref_all,    "outputs/trophic_step_reference_florida.csv", row.names = FALSE)
+write.csv(step_tests, "outputs/trophic_step_tests.csv",             row.names = FALSE)
+```
+
+---
+
+## Notes
+
+- **Primary comparison:** Stallings et al. (2015) is the strongest reference.
+  It is from the same region (West Florida Shelf), uses muscle, and
+  includes four of the purported prey species. Other studies are supporting
+  context.
+- **Temporal mismatch:** Reference fishes were not collected in the same years
+  or at the same sites as GG. Baseline shifts over time could bias the
+  differences in either direction.
+- **Lipid and preservation methods** differ among studies. Lipid extraction
+  mainly affects δ¹³C but can shift δ¹⁵N by a few tenths of a per mil.
+- **Atlantic comparisons are weak.** Sinkus et al. (2017) gag span Cape
+  Hatteras to Port St. Lucie, much of it north of the GG range, and Blanar
+  et al. (2021) Gray Snapper has n = 3.
+- **Barracuda:** no Florida muscle values exist in the database (Belize and
+  Bahamas only), so no test is possible.
+- **Interpretation:** A difference well below one trophic step is consistent
+  with groupers and snappers being minor or absent in GG diets, but it does
+  not by itself rule out occasional predation. A predator's δ¹⁵N reflects its
+  whole assimilated diet, so a small share of grouper or snapper prey would
+  barely move GG δ¹⁵N.
+
+---
+
+## Session info
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```

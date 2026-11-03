@@ -1,0 +1,383 @@
+---
+title: "04. Economically Important Prey: Logistic Regression"
+subtitle: "Goliath Grouper trophic dynamics"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    self-contained: true
+execute:
+  warning: false
+  message: false
+---
+
+## Overview
+
+Tests whether the probability of a Goliath Grouper containing **at least one
+economically important (EI) prey item** in its stomach differed between sexes,
+regions (Gulf vs. Atlantic), and their interaction using binomial logistic
+regression.
+
+**Response variable:** `has_any_EI` — binary (1 = stomach contained ≥ 1 EI
+prey item; 0 = no EI prey detected).
+
+**EI prey** = `fish_invert_category` of `fish_ei` or `invert_ei`.
+**Non-EI prey** = `fish_invert_category` of `fish_nei` or `invert_nei`.
+
+**Exclusions:**
+
+- Juveniles (sex is not reliably determined for juveniles)
+- Fish with unknown sex
+- Ten Thousand Islands fish (all juveniles, so already removed by the adult
+  filter)
+
+Only fish with at least one categorized prey item enter the model, so empty
+stomachs are not scored as 0.
+
+**Input:** `data/df_diet_clean.rds` (from `01_data_prep.qmd`)
+
+**Manuscript outputs:** Table S3 (AIC comparison) and Table S4
+(likelihood-ratio tests from the `car::Anova` table).
+
+---
+
+## Setup
+
+```{r}
+#| label: packages
+
+library(tidyverse)
+library(car)       # Anova(): Type II/III likelihood-ratio tests
+library(emmeans)   # estimated marginal means and pairwise contrasts
+library(broom)     # tidy model output
+```
+
+---
+
+## Build fish-level dataset
+
+```{r}
+#| label: build-data
+
+df_diet <- readRDS("data/df_diet_clean.rds")
+
+# ── Fish-level binary response ─────────────────────────────────────────────
+# For each fish: does it have ≥ 1 EI prey item?
+# Only rows with a known fish_invert_category (excludes fishing gear / NAs).
+
+ei_cats <- c("fish_ei", "invert_ei")
+
+df_ei <- df_diet |>
+  filter(fish_invert_category %in% c("fish_ei", "fish_nei",
+                                     "invert_ei", "invert_nei")) |>
+  group_by(fish_id) |>
+  summarise(
+    has_any_EI = as.integer(any(fish_invert_category %in% ei_cats)),
+    .groups = "drop"
+  )
+
+# ── Fish-level metadata (one row per fish) ─────────────────────────────────
+df_meta <- df_diet |>
+  distinct(fish_id, sex, region, age_class, tl_cm, age_years)
+
+# ── Join & apply exclusions ────────────────────────────────────────────────
+df_model <- df_ei |>
+  left_join(df_meta, by = "fish_id") |>
+  filter(
+    age_class == "adult",                          # adults only
+    region    %in% c("atlantic", "gulf"),          # drop Ten Thousand Islands
+    !sex      %in% c("unknown", "Unknown"),        # known sex only
+    !is.na(sex)
+  ) |>
+  mutate(
+    sex    = factor(droplevels(factor(sex))),
+    region = factor(droplevels(factor(region)))
+  )
+
+glimpse(df_model)
+```
+
+---
+
+## Exploratory summary
+
+```{r}
+#| label: summary-counts
+
+# Sample sizes and raw EI proportions
+df_model |>
+  group_by(sex, region) |>
+  summarise(
+    n         = n(),
+    n_EI      = sum(has_any_EI),
+    prop_EI   = round(mean(has_any_EI), 3),
+    .groups   = "drop"
+  ) |>
+  knitr::kable(caption = "Raw proportion of fish with ≥ 1 EI prey item")
+```
+
+```{r}
+#| label: summary-plot
+#| fig-width: 7
+#| fig-height: 4
+
+df_model |>
+  group_by(sex, region) |>
+  summarise(
+    prop_EI = mean(has_any_EI),
+    se      = sqrt(prop_EI * (1 - prop_EI) / n()),
+    .groups = "drop"
+  ) |>
+  ggplot(aes(x = sex, y = prop_EI, fill = region)) +
+  geom_col(position = position_dodge(0.7), width = 0.6, alpha = 0.85) +
+  geom_errorbar(
+    aes(ymin = prop_EI - se, ymax = prop_EI + se),
+    position = position_dodge(0.7), width = 0.25
+  ) +
+  scale_fill_manual(values = c("atlantic" = "#3B7EC8", "gulf" = "#E07B39")) +
+  scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) +
+  labs(
+    title = "Proportion of fish with ≥ 1 EI prey item",
+    subtitle = "Error bars = ±1 SE (raw proportions; not model-adjusted)",
+    x = "Sex", y = "Proportion with EI prey", fill = "Region"
+  ) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "bottom")
+```
+
+---
+
+## Model fitting
+
+Three candidate models are compared via AIC and likelihood-ratio tests:
+m0 (intercept only), m1 (sex + region), and m2 (sex × region).
+
+```{r}
+#| label: fit-models
+
+# Null model
+m0 <- glm(has_any_EI ~ 1,
+          data   = df_model,
+          family = binomial)
+
+# Main effects only
+m1 <- glm(has_any_EI ~ sex + region,
+          data   = df_model,
+          family = binomial)
+
+# Full model with interaction
+m2 <- glm(has_any_EI ~ sex * region,
+          data   = df_model,
+          family = binomial)
+```
+
+### AIC comparison (Table S3)
+
+```{r}
+#| label: aic-table
+
+AIC(m0, m1, m2) |>
+  rownames_to_column("model") |>
+  mutate(delta_AIC = AIC - min(AIC)) |>
+  knitr::kable(digits = 2,
+               caption = "AIC model comparison (lower = better fit)")
+```
+
+### Likelihood-ratio tests
+
+```{r}
+#| label: lrt
+
+# Does adding sex + region improve over null?
+anova(m0, m1, test = "LRT")
+
+# Does adding the interaction improve over main effects?
+anova(m1, m2, test = "LRT")
+```
+
+---
+
+## Final model
+
+The full interaction model (m2) is used here so that the likelihood-ratio
+table below reports a test for every term (sex, region, and sex × region),
+as in Table S4. The null model has the lowest AIC (Table S3), and none of the
+terms are significant, so the choice of m2 here does not change the
+conclusion that sex and region can be pooled.
+
+```{r}
+#| label: final-model
+
+m_final <- m2
+
+cat("Final model formula:", deparse(formula(m_final)), "\n\n")
+summary(m_final)
+```
+
+### Anova table (likelihood-ratio, via `car::Anova`; Table S4)
+
+```{r}
+#| label: type3
+
+# Type III LR tests require a full-rank design matrix (no empty sex × region
+# cells). Check first; fall back to Type II if any cell is empty, which is
+# the appropriate test for unbalanced designs with structural zeros.
+
+# complete() fills in ALL sex × region combinations, including missing ones,
+# so empty cells appear as n = 0 rather than being silently absent.
+cell_counts <- df_model |>
+  count(sex, region) |>
+  complete(sex, region, fill = list(n = 0)) |>
+  filter(n == 0)
+
+if (nrow(cell_counts) == 0) {
+  cat("All sex × region cells populated — using Type III LR tests.\n\n")
+  Anova(m_final, type = "III", test.statistic = "LR")
+} else {
+  cat("Empty sex × region cells detected (shown below) — using Type II LR",
+      "tests, which do not require a full-rank interaction matrix.\n\n")
+  print(cell_counts)
+  cat("\n")
+  Anova(m_final, type = "II", test.statistic = "LR")
+}
+```
+
+---
+
+## Odds ratios
+
+```{r}
+#| label: odds-ratios
+#| fig-width: 7
+#| fig-height: 4
+
+# Profile-likelihood CIs fail under separation; use Wald CIs instead.
+# Compute on the log-odds scale, then exponentiate.
+or_df <- tidy(m_final, exponentiate = FALSE, conf.int = FALSE) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    conf.low  = exp(estimate - 1.96 * std.error),
+    conf.high = exp(estimate + 1.96 * std.error),
+    estimate  = exp(estimate)
+  )
+
+ggplot(or_df, aes(x = estimate, y = reorder(term, estimate))) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_errorbarh(aes(xmin = conf.low, xmax = conf.high),
+                 height = 0.25, colour = "grey40") +
+  geom_point(size = 3, colour = "#3B7EC8") +
+  scale_x_log10() +
+  labs(
+    title = "Odds ratios with 95% Wald CI",
+    subtitle = "Reference level = intercept (female × atlantic); Wald CIs used due to separation in some cells",
+    x = "Odds ratio (log scale)", y = NULL
+  ) +
+  theme_bw(base_size = 12)
+```
+
+---
+
+## Estimated marginal means & pairwise contrasts
+
+```{r}
+#| label: emmeans-table
+
+em <- emmeans(m_final, ~ sex * region, type = "response")
+em
+
+# Pairwise contrasts on the probability scale
+pairs(em, adjust = "BH") |>
+  as.data.frame() |>
+  arrange(p.value) |>
+  knitr::kable(digits = 4,
+               caption = "Pairwise contrasts (BH-adjusted) — probability scale")
+```
+
+### Predicted probability plot (model-adjusted)
+
+```{r}
+#| label: emmeans-plot
+#| fig-width: 7
+#| fig-height: 4
+
+as.data.frame(em) |>
+  ggplot(aes(x = sex, y = prob, colour = region, group = region)) +
+  geom_line(aes(linetype = region), linewidth = 0.8,
+            position = position_dodge(0.3)) +
+  geom_pointrange(aes(ymin = asymp.LCL, ymax = asymp.UCL),
+                  position = position_dodge(0.3), size = 0.6) +
+  scale_colour_manual(values = c("atlantic" = "#3B7EC8", "gulf" = "#E07B39")) +
+  scale_y_continuous(labels = scales::percent_format(), limits = c(0, 1)) +
+  labs(
+    title    = "Model-estimated probability of ≥ 1 EI prey item",
+    subtitle = "Points = EMM ± 95% CI",
+    x = "Sex", y = "P(has EI prey)", colour = "Region", linetype = "Region"
+  ) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "bottom")
+```
+
+---
+
+## Model diagnostics
+
+```{r}
+#| label: diagnostics
+#| fig-width: 8
+#| fig-height: 6
+
+par(mfrow = c(2, 2))
+plot(m_final)
+par(mfrow = c(1, 1))
+```
+
+```{r}
+#| label: diagnostics-stats
+
+# Residual deviance goodness-of-fit
+cat("Residual deviance:", round(deviance(m_final), 2),
+    "on", df.residual(m_final), "df\n")
+cat("p-value (chi-sq GoF):",
+    round(pchisq(deviance(m_final), df.residual(m_final),
+                 lower.tail = FALSE), 4), "\n")
+
+# Nagelkerke pseudo-R²
+ll0   <- logLik(m0)
+ll_m  <- logLik(m_final)
+n_obs <- nobs(m_final)
+r2_cs <- 1 - exp((2 / n_obs) * (as.numeric(ll0) - as.numeric(ll_m)))
+r2_nk <- r2_cs / (1 - exp((2 / n_obs) * as.numeric(ll0)))
+cat("Cox & Snell R²: ", round(r2_cs, 4), "\n")
+cat("Nagelkerke R²:  ", round(r2_nk, 4), "\n")
+```
+
+---
+
+## Notes on interpretation
+
+- **`has_any_EI`** is a fish-level binary outcome — a single fish is scored 1
+  if *any* EI prey was detected regardless of how many items or what weight.
+  This is a presence/absence analysis, not a weight-based analysis.
+- The **reference level** for the model is female × atlantic (first
+  alphabetically). All odds ratios are relative to this group.
+- The **interaction term** (`sex:region`) tests whether the sex effect on EI
+  prey occurrence differs between Gulf and Atlantic fish (and vice versa).
+  If the interaction LRT p > 0.05, the simpler main-effects model (`m1`) is
+  preferred.
+- **Pairwise contrasts** are Benjamini–Hochberg corrected for the number of
+  comparisons made.
+- The **goodness-of-fit** chi-square tests whether residual deviance is larger
+  than expected under the binomial model. A large p-value indicates adequate
+  fit.
+
+---
+
+## Session info
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```

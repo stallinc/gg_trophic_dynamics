@@ -1,0 +1,243 @@
+"sample_type","fish_id","source_specimen_id","region","collection_date","gg_tl_cm","tissue","prey_code","prey_species","d13C","d15N"
+"goliath_grouper","795A",,"gulf",20150515,145,"white_muscle",,,267.7123,160.0897
+"goliath_grouper","840A",,"atlantic",20160719,162,"white_muscle",,,267.7123,160.0897
+"goliath_grouper","722A",,"atlantic",20150816,215,"white_muscle",,,-15.1756,15.2851
+"goliath_grouper","774A",,"atlantic",20150919,214,"white_muscle",,,-15.1756,15.2851
+"goliath_grouper","GG-6301",,,,,"white_muscle",,,-13.577,15.1946
+"goliath_grouper","754A",,"atlantic",20150815,182,"white_muscle",,,-21.2251,15.1493
+"goliath_grouper","649A",,"atlantic",20140914,195,"white_muscle",,,-15.4537,15.132
+"goliath_grouper","558A",,"atlantic",20130908,175,"white_muscle",,,-15.1639,14.9781
+"goliath_grouper","825A",,"gom-ten_thousand_islands",20160517,73,"white_muscle",,,-15.2549,14.958
+"goliath_grouper","4277FSU-05172016A",,"gulf",20160517,73,"white_muscle",,,-15.2549,14.958
+"goliath_grouper","692A",,"atlantic",20150920,176,"white_muscle",,,-14.903,14.955
+"goliath_grouper","640A",,"atlantic",20140913,178,"white_muscle",,,-16.9129,14.9329
+"goliath_grouper","657A",,"atlantic",20141003,153,"white_muscle",,,-15.2492,14.9208
+"goliath_grouper","6111-10052014A",,"atlantic",20141005,184,"white_muscle",,,-15.5328,14.9087
+"goliath_grouper","617A",,"atlantic",20140802,192,"white_muscle",,,-15.5328,14.9087
+"goliath_grouper","644A",,"atlantic",20140913,203,"white_muscle",,,-16.8406,14.8685
+"goliath_grouper","GG-5236",,,,,"white_muscle",,,-13.715,14.7537
+"goliath_grouper","668A",,"atlantic",20141004,164,"white_muscle",,,-15.0532,14.6734
+"goliath_grouper","713A",,"atlantic",20150531,170,"white_muscle",,,-15.3988,14.6141
+"goliath_grouper","709A",,"atlantic",20150531,183,"white_muscle",,,-15.4312,14.4723
+"goliath_grouper","699A",,"atlantic",20150920,160,"white_muscle",,,-15.1562,14.4542
+"goliath_grouper","753A",,"atlantic",20150815,155,"white_muscle",,,-15.9286,14.438
+"goliath_grouper","660A",,"atlantic",20141004,185,"white_muscle",,,-15.0218,14.422
+"goliath_grouper","780A",,"gulf",20150803,212,"white_muscle",,,-15.8559,14.4094
+"goliath_grouper","704-1A",,"atlantic",20150531,206,"white_muscle",,,-15.6493,14.3707
+"goliath_grouper","619A",,"atlantic",20140803,196,"white_muscle",,,-14.6444,14.3646
+"goliath_grouper","632A",,"atlantic",20140912,195,"white_muscle",,,-14.6444,14.3646
+"goliath_grouper","682A",,"atlantic",20150529,209,"white_muscle",,,-13.9167,14.3636
+"goliath_grouper","738A",,"atlantic",20150815,139,"white_muscle",,,-18.468,14.3156
+"goliath_grouper","647A",,"atlantic",20140914,219,"white_muscle",,,-14.9276,14.3154
+"goliath_grouper","659A",,"atlantic",20141003,160,"white_muscle",,,-15.3233,14.3113
+"goliath_grouper","822A",,"gulf",20150706,171,"white_muscle",,,-15.8756,14.2972
+"goliath_grouper","673A",,"atlantic",20141005,146,"white_muscle",,,-16.1045,14.2942
+"goliath_grouper","678A",,"atlantic",20150529,165,"white_muscle",,,-16.161,14.2942
+"goliath_grouper","550A",,"atlantic",20130822,166,"white_muscle",,,-14.0451,14.2792
+"goliath_grouper","742A",,"atlantic",20150815,180,"white_muscle",,,-15.411,14.2135
+"goliath_grouper","820A",,"gulf",20150706,176,"white_muscle",,,-15.6736,14.1737
+"goliath_grouper","743A",,"atlantic",20150815,176,"white_muscle",,,-15.4088,14.1584
+"goliath_grouper","6487-10052014A",,"atlantic",20141005,179,"white_muscle",,,-16.0376,14.0981
+"goliath_grouper","674A",,"atlantic",20141005,179,"white_muscle",,,-16.0376,14.0981
+"goliath_grouper","GG-6090",,,,,"white_muscle",,,-13.3641,14.0795
+"goliath_grouper","821A",,"gulf",20150706,225,"white_muscle",,,-16.0706,14.0757
+"goliath_grouper","834A",,"gulf",20160711,192,"white_muscle",,,-15.083,14.068
+"goliath_grouper","838A",,"gulf",20160711,207,"white_muscle",,,-14.9879,14.0398
+"goliath_grouper","744A",,"atlantic",20150815,168,"white_muscle",,,-15.0869,14.0378
+"goliath_grouper","653A",,"atlantic",20141003,173,"white_muscle",,,-15.3349,14.0338
+"goliath_grouper","491A",,"atlantic",20130808,144,"white_muscle",,,-13.3811,14.0152
+"goliath_grouper","833A",,"gulf",20160711,203,"white_muscle",,,-15.0461,13.9935
+"goliath_grouper","680A",,"atlantic",20150529,169,"white_muscle",,,-15.0157,13.9645
+"goliath_grouper","729A",,"atlantic",20150814,173,"white_muscle",,,-15.0157,13.9645
+"goliath_grouper","642A",,"atlantic",20140913,182,"white_muscle",,,-16.4026,13.9603
+"goliath_grouper","GG-5660",,,,,"white_muscle",,,-14.8734,13.95
+"goliath_grouper","749A",,"atlantic",20150815,163,"white_muscle",,,-15.4756,13.8747
+"goliath_grouper","638A",,"atlantic",20140913,172,"white_muscle",,,-13.7155,13.8738
+"goliath_grouper","658A",,"atlantic",20141003,168,"white_muscle",,,-15.1413,13.8708
+"goliath_grouper","492A",,"atlantic",20130808,222,"white_muscle",,,-13.4746,13.859
+"goliath_grouper","712A",,"atlantic",20150531,180,"white_muscle",,,-14.6364,13.8497
+"goliath_grouper","663A",,"atlantic",20141004,174,"white_muscle",,,-15.1861,13.8427
+"goliath_grouper","537A",,"atlantic",20130629,195,"white_muscle",,,-14.3487,13.8116
+"goliath_grouper","697A",,"atlantic",20150920,147,"white_muscle",,,-14.6326,13.7974
+"goliath_grouper","801A",,"gulf",20150516,139,"white_muscle",,,-14.6326,13.7974
+"goliath_grouper","704-2A",,"atlantic",20150531,153,"white_muscle",,,-15.4862,13.7884
+"goliath_grouper","837A",,"gulf",20160711,190,"white_muscle",,,-15.0417,13.7713
+"goliath_grouper","703-2A",,"atlantic",20150531,156,"white_muscle",,,-16.3255,13.7511
+"goliath_grouper","836A",,"gulf",20160711,182,"white_muscle",,,-15.0845,13.732
+"goliath_grouper","594A",,"atlantic",20140801,158,"white_muscle",,,-16.7713,13.728
+"goliath_grouper","686A",,"atlantic",20150529,163,"white_muscle",,,-15.536,13.6526
+"goliath_grouper","654A",,"atlantic",20141003,140,"white_muscle",,,-15.2478,13.6405
+"goliath_grouper","194A",,"atlantic",20110815,136,"white_muscle",,,-15.0466,13.6308
+"goliath_grouper","200A",,"atlantic",20110810,137,"white_muscle",,,-15.0466,13.6308
+"goliath_grouper","430A",,"atlantic",20120916,142,"white_muscle",,,-15.0466,13.6308
+"goliath_grouper","496A",,"atlantic",20130808,138,"white_muscle",,,-15.0466,13.6308
+"goliath_grouper","755A",,"atlantic",20150815,160,"white_muscle",,,-15.0466,13.6308
+"goliath_grouper","696A",,"atlantic",20150920,200,"white_muscle",,,-15.3847,13.6043
+"goliath_grouper","740A",,"atlantic",20150815,160,"white_muscle",,,-15.4561,13.5869
+"goliath_grouper","564A",,"atlantic",20131004,185,"white_muscle",,,-14.9088,13.5614
+"goliath_grouper","GG5406",,,,,"white_muscle",,,-13.3535,13.5387
+"goliath_grouper","373A",,"atlantic",20120902,129,"white_muscle",,,-14.5494,13.4846
+"goliath_grouper","510A",,"atlantic",20130809,127,"white_muscle",,,-14.5494,13.4846
+"goliath_grouper","679A",,"atlantic",20150529,148,"white_muscle",,,-14.5494,13.4846
+"goliath_grouper","568A",,"atlantic",20131004,143,"white_muscle",,,-14.2031,13.4833
+"goliath_grouper","665A",,"atlantic",20141004,145,"white_muscle",,,-15.2944,13.4605
+"goliath_grouper","706A",,"atlantic",20150531,105,"white_muscle",,,-15.9293,13.4524
+"goliath_grouper","819A",,"gulf",20150706,158,"white_muscle",,,-15.8565,13.4471
+"goliath_grouper","666A",,"atlantic",20141004,158,"white_muscle",,,-16.2001,13.4213
+"goliath_grouper","745A",,"atlantic",20150815,165,"white_muscle",,,-15.0419,13.4063
+"goliath_grouper","705-1A",,"atlantic",20150531,133,"white_muscle",,,-15.5022,13.4022
+"goliath_grouper","711A",,"atlantic",20150531,161,"white_muscle",,,-15.1553,13.3639
+"goliath_grouper","835A",,"gulf",20160711,178,"white_muscle",,,-15.2214,13.3478
+"goliath_grouper","689A",,"atlantic",20150530,178,"white_muscle",,,-15.0177,13.3398
+"goliath_grouper","747A",,"atlantic",20150815,139,"white_muscle",,,-15.879,13.2767
+"goliath_grouper","794A",,"gulf",20150515,185,"white_muscle",,,-16.1637,13.2706
+"goliath_grouper","788A",,"gulf",20150514,183,"white_muscle",,,-15.345,13.2635
+"goliath_grouper","524A",,"atlantic",20130810,168,"white_muscle",,,-15.5198,13.255
+"goliath_grouper","790A",,"gulf",20150514,187,"white_muscle",,,-15.5198,13.255
+"goliath_grouper","GG-5662D",,,,,"white_muscle",,,-14.9581,13.2441
+"goliath_grouper","789A",,"gulf",20150514,156,"white_muscle",,,-15.5581,13.2106
+"goliath_grouper","752A",,"atlantic",20150815,135,"white_muscle",,,-15.4904,13.2042
+"goliath_grouper","669A",,"atlantic",20141005,165,"white_muscle",,,-15.5707,13.198
+"goliath_grouper","694A",,"atlantic",20150920,164,"white_muscle",,,-15.5707,13.198
+"goliath_grouper","664A",,"atlantic",20141004,144,"white_muscle",,,-15.0615,13.1678
+"goliath_grouper","724A",,"atlantic",20150817,153,"white_muscle",,,-15.2402,13.0185
+"goliath_grouper","648A",,"atlantic",20140914,201,"white_muscle",,,-14.5618,13.0069
+"goliath_grouper","797A",,"gulf",20150516,176,"white_muscle",,,-15.9244,12.9532
+"goliath_grouper","523A",,"atlantic",20130809,175,"white_muscle",,,-12.9037,12.8981
+"goliath_grouper","519A",,"atlantic",20130809,117,"white_muscle",,,-15.4616,12.852
+"goliath_grouper","681A",,"atlantic",20150529,147,"white_muscle",,,-15.4616,12.852
+"goliath_grouper","628A",,"atlantic",20140912,145,"white_muscle",,,-16.1234,12.8329
+"goliath_grouper","791A",,"gulf",20150514,166,"white_muscle",,,-16.9542,12.8242
+"goliath_grouper","559A",,"atlantic",20130908,154,"white_muscle",,,-15.2436,12.8108
+"goliath_grouper","672A",,"atlantic",20141005,159,"white_muscle",,,-15.2436,12.8108
+"goliath_grouper","687A",,"atlantic",20150530,184,"white_muscle",,,-14.1057,12.7887
+"goliath_grouper","734A",,"atlantic",20150814,146,"white_muscle",,,-15.3808,12.7636
+"goliath_grouper","670A",,"atlantic",20141005,142,"white_muscle",,,-15.2903,12.7464
+"goliath_grouper","GG-5451",,,,,"white_muscle",,,-14.2372,12.7251
+"goliath_grouper","739A",,"atlantic",20150815,187,"white_muscle",,,-14.4672,12.7062
+"goliath_grouper","517A",,"atlantic",20130809,122,"white_muscle",,,-14.6116,12.6776
+"goliath_grouper","656A",,"atlantic",20141003,141,"white_muscle",,,-15.6289,12.6438
+"goliath_grouper","800A",,"gulf",20150516,152,"white_muscle",,,-16.3308,12.6307
+"goliath_grouper","781A",,"gulf",20150508,154,"white_muscle",,,-15.7814,12.6134
+"goliath_grouper","786A",,"gulf",20150509,210,"white_muscle",,,-16.6035,12.5705
+"goliath_grouper","775A",,"atlantic",20150919,166,"white_muscle",,,-16.0945,12.5513
+"goliath_grouper","793A",,"gulf",20150514,175,"white_muscle",,,-16.0945,12.5513
+"goliath_grouper","6550-05162016A",,"gulf",20150516,139,"white_muscle",,,-19.5033,12.546
+"goliath_grouper","646A",,"atlantic",20140914,177,"white_muscle",,,-15.2463,12.4899
+"goliath_grouper","802A",,"gulf",20150516,164,"white_muscle",,,-15.3624,12.4786
+"goliath_grouper","805A",,"gom-ten_thousand_islands",20150609,76.5,"white_muscle",,,-18.3514,12.4628
+"goliath_grouper","799A",,"gulf",20150516,136,"white_muscle",,,-16.9261,12.4613
+"goliath_grouper","525A",,"atlantic",20130810,196,"white_muscle",,,-12.6544,12.3623
+"goliath_grouper","782A",,"gulf",20150508,162,"white_muscle",,,-16.8714,12.345
+"goliath_grouper","505A",,"atlantic",20130808,150,"white_muscle",,,-16.657,12.2378
+"goliath_grouper","792A",,"gulf",20150514,144,"white_muscle",,,-16.657,12.2378
+"goliath_grouper","GG-5661",,,,,"white_muscle",,,-14.2477,12.208
+"goliath_grouper","783A",,"gulf",20150509,148,"white_muscle",,,-15.4002,12.1837
+"goliath_grouper","813A",,"gom-ten_thousand_islands",20150611,94,"white_muscle",,,-17.7902,12.157
+"goliath_grouper","814A",,"gom-ten_thousand_islands",20150611,74.7,"white_muscle",,,-17.44,12.0746
+"goliath_grouper","787A",,"gulf",20150509,162,"white_muscle",,,-15.4004,12.0592
+"goliath_grouper","808A",,"gom-ten_thousand_islands",20150609,65.3,"white_muscle",,,-18.3836,11.8915
+"goliath_grouper","567A",,"atlantic",20131004,130,"white_muscle",,,-17.8476,11.8363
+"goliath_grouper","TTI055-05172016A",,"gulf",20150609,65.3,"white_muscle",,,-19.2554,11.8249
+"goliath_grouper","GG-5450",,,,,"white_muscle",,,-14.1818,11.6979
+"goliath_grouper","812A",,"gom-ten_thousand_islands",20150610,73.7,"white_muscle",,,-17.8957,11.6552
+"goliath_grouper","6719-08142015A",,"atlantic",20150529,173,"white_muscle",,,-18.8426,11.6306
+"goliath_grouper","809A",,"gom-ten_thousand_islands",20150609,62.5,"white_muscle",,,-17.7537,11.5365
+"goliath_grouper","785A",,"gulf",20150509,175,"white_muscle",,,-15.5976,11.4959
+"goliath_grouper","811A",,"gom-ten_thousand_islands",20150610,59.5,"white_muscle",,,-18.8725,11.277
+"goliath_grouper","818A",,"gom-ten_thousand_islands",20150612,64.6,"white_muscle",,,-18.3976,11.1835
+"goliath_grouper","817A",,"gom-ten_thousand_islands",20150612,56,"white_muscle",,,-19.4101,11.1744
+"goliath_grouper","816A",,"gom-ten_thousand_islands",20150612,61,"white_muscle",,,-19.1455,11.1553
+"goliath_grouper","815A",,"gom-ten_thousand_islands",20150612,57.1,"white_muscle",,,-19.0478,11.0356
+"goliath_grouper","803A",,"gom-ten_thousand_islands",20150608,56,"white_muscle",,,-20.4274,10.6374
+"goliath_grouper","810A",,"gom-ten_thousand_islands",20150609,85,"white_muscle",,,-24.1915,10.3447
+"goliath_grouper","804A",,"gom-ten_thousand_islands",20150608,35.8,"white_muscle",,,-22.4389,9.1217
+"goliath_grouper","807A",,"gom-ten_thousand_islands",20150609,42,"white_muscle",,,-25.5774,9
+"goliath_grouper","612A",,"atlantic",20140802,188,"white_muscle",,,-1.773,
+"goliath_grouper","651A",,"atlantic",20140914,186,"white_muscle",,,-1.773,
+"goliath_grouper","661A",,"atlantic",20141004,144,"white_muscle",,,-15.3326,
+"goliath_grouper","662A",,"atlantic",20141004,168,"white_muscle",,,-1.773,
+"prey","828A","4279FSU-05192016","gom-ten_thousand_islands",20160519,83,"prey","LRHO","Lagoon rhomboids",,8.43568264
+"prey","830A","4684FSU-05202016","gom-ten_thousand_islands",20160520,57,"prey","LRHO","Lagoon rhomboids",,9.722097035
+"prey","832A","4690FSU-05212016","gom-ten_thousand_islands",20160521,59.8,"prey","MMER","Menippe mercenaria",,9.348589058
+"prey","829A","4745FSU-05192016","gom-ten_thousand_islands",20160519,96,"prey","MMER","Menippe mercenaria",,8.540509129
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.11407266
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,9.350092169
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.08050228
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.01234423
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,7.963533704
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,7.977775684
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,7.662417559
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,8.036778172
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,9.803800955
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.20461096
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.0855887
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,9.936047911
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.12729735
+"prey","706A","5314-05312015","atlantic",20150531,105,"prey","SAUR","Sardinella aurita/S. spp.",,9.66443301
+"prey","706A","5314-05312015","atlantic",20150531,105,"prey","SAUR","Sardinella aurita/S. spp.",,8.56188152
+"prey","833A","5938-07112016","gulf",20160711,203,"prey","CFLA","Calappa flammea/C. spp.",,8.818026589
+"prey","833A","5938-07112016","gulf",20160711,203,"prey","CFLA","Calappa flammea/C. spp.",,8.684009469
+"prey","835A","5940-07112016","gulf",20160711,178,"prey","SNOD","Scyllarides nodifer",,9.096191297
+"prey","819A","5942-07062015","gulf",20150706,158,"prey","CFLA","Calappa flammea/C. spp.",,7.842344354
+"prey","838A","5959-07112016","gulf",20160711,207,"prey","CFLA","Calappa flammea/C. spp.",,7.942082179
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,11.94177251
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,10.79987618
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,11.38303714
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,12.00487195
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,11.4746331
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,10.77341513
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","HEPH","Hepatus epheliticus",,11.50211189
+"prey","608A","6009-08022014","atlantic",20140802,164,"prey","ACRI","Arenaeus cribrarius",,11.21104028
+"prey","704-2A","6062-05312015","atlantic",20150531,153,"prey","HEPH","Hepatus epheliticus",,10.70522702
+"prey","704-2A","6062-05312015","atlantic",20150531,153,"prey","PARG","Panulirus argus",,11.13744562
+"prey","704-1A","6067-05312015","atlantic",20150531,206,"prey","ACRI","Arenaeus cribrarius",,9.4086353
+"prey","646A","6074-09142014","atlantic",20140914,177,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,9.635589738
+"prey","647A","6079-09142014","atlantic",20140914,219,"prey","SNOD","Scyllarides nodifer",,8.202621804
+"prey","590A","6154-08012014","atlantic",20140801,194,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,9.341464928
+"prey","590A","6154-08012014","atlantic",20140801,194,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,8.729548762
+"prey","747A","5312-08152015","atlantic",20150815,139,"prey","DTABL","Decapterus punctatus/D. tabl/D. spp.",,8.744808026
+"prey","589A","6155-08012014","atlantic",20140801,173,"prey","DTABL","Decapterus punctatus/D. tabl/D. spp.",,9.044906887
+"prey","589A","6155-08012014","atlantic",20140801,173,"prey","DTAB","Decapterus punctatus/D. tabl/D. spp.",,8.860778433
+"prey","589A","6155-08012014","atlantic",20140801,173,"prey","DTABL","Decapterus punctatus/D. tabl/D. spp.",,8.409104216
+"prey","589A","6155-08012014","atlantic",20140801,173,"prey","DTABL","Decapterus punctatus/D. tabl/D. spp.",,9.201568665
+"prey","784A","6407-05092015","gulf",20150509,193,"prey","CFLA","Calappa flammea/C. spp.",,8.625998693
+"prey","784A","6407-05092015","gulf",20150509,193,"prey","CFLA","Calappa flammea/C. spp.",,8.167001152
+"prey","784A","6407-05092015","gulf",20150509,193,"prey","CFLA","Calappa flammea/C. spp.",,7.865874414
+"prey","797A","6428-05162015","gulf",20150516,176,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,7.654063767
+"prey","782A","6431-05082015","gulf",20150508,162,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.54336662
+"prey","794A","6432-05152015","gulf",20150515,185,"prey","SNOD","Scyllarides nodifer",,8.820385679
+"prey","799A","6436-05162015","gulf",20150516,136,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,6.787973062
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,8.193462208
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,7.917755912
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,9.333323064
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,9.14561803
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,7.871858609
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,7.587138523
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,8.118149973
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","CFLA","Calappa flammea/C. spp.",,7.768215124
+"prey","790A","6474-05142015","gulf",20150514,187,"prey","PGIB","Portunus gibbesii/P. spp.",,9.759753153
+"prey","769A","6482-09192015","atlantic",20150919,166,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,10.62075519
+"prey",,"6488-08152015","atlantic",20150815,160,"prey","DIODONTIDAE SP.",,,11.078735
+"prey","746A","6504-08152015","atlantic",20150815,174,"prey","CFLA","Calappa flammea/C. spp.",,9.479876603
+"prey","746A","6504-08152015","atlantic",20150815,174,"prey","CFLA","Calappa flammea/C. spp.",,11.64968316
+"prey","802A","6551-05162015","gulf",20150516,164,"prey","PGIB","Portunus gibbesii/P. spp.",,9.349606791
+"prey",,"6554-07182016","atlantic",20160718,179,"prey","MMER","Menippe mercenaria",,11.60642869
+"prey",,"6554-07182016","atlantic",20160718,179,"prey","MMER","Menippe mercenaria",,11.37591301
+"prey",,"6554-07182016","atlantic",20160718,179,"prey","MMER","Menippe mercenaria",,12.08425511
+"prey","712A","6705-05312015","atlantic",20150531,180,"prey","ACRI","Arenaeus cribrarius",,10.57597494
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","HEPH","Hepatus epheliticus",,11.11028472
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","ACRI","Arenaeus cribrarius",,10.72863488
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","HEPH","Hepatus epheliticus",,10.40906675
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","HEPH","Hepatus epheliticus",,9.883916568
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","HEPH","Hepatus epheliticus",,10.53831883
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","HEPH","Hepatus epheliticus",,11.82676869
+"prey","708A","6707-05312015","atlantic",20150531,188,"prey","ACRI","Arenaeus cribrarius",,9.883916568
+"prey","675A","6720-05292015","atlantic",20150529,140,"prey","PDIO","Petrochirus diogenes",,7.684595754
+"prey","770A","6760-09192015","atlantic",20150919,173,"prey","DPUN","Decapterus punctatus/D. tabl/D. spp.",,9.450803312
+"prey","726A","6802-08142015","atlantic",20150814,161,"prey","PDIO","Petrochirus diogenes",,8.908590794
+"prey","844A","6805-07182016","atlantic",20160718,166,"prey","OCTOPUS",,,11.76061605
+"prey",,,,,,"prey","CMYD","Chelonia mydas",,9.664086259
+"prey",,"TTI056-06092015","gom-ten_thousand_islands",20150609,62.5,"prey","CSAP","Callinectes sapidus",,7.38232908
+"prey",,"TTI060-06112015","gom-ten_thousand_islands",20150611,74.7,"prey","MMER","Menippe mercenaria",,8.661390716
+"prey",,"TTI063-06122015","gom-ten_thousand_islands",20150612,56,"prey","MMER","Menippe mercenaria",,8.793637671

@@ -1,0 +1,16 @@
+# R / RStudio
+.Rhistory
+.RData
+.Rproj.user/
+.Ruserdata
+
+# Quarto render scratch
+*_files/
+.quarto/
+
+# Rendered reports (regenerate with quarto render)
+*.html
+07_prey_table.docx
+
+# Office lock files
+~$*

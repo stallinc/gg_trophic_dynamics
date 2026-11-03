@@ -1,0 +1,1166 @@
+---
+title: "05. Equivalence Tests for Economically Important Prey"
+subtitle: "Goliath Grouper trophic dynamics"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    self-contained: true
+execute:
+  warning: false
+  message: false
+---
+
+## Overview
+
+Standard hypothesis tests can only *fail to reject* the null hypothesis that
+EI prey consumption is zero — they cannot affirmatively conclude that
+consumption is *negligible*. Equivalence testing inverts this logic: we define
+a biologically meaningful threshold and ask whether the data are sufficient to
+rule out consumption at or above that level.
+
+**Test:** One-sided bootstrap equivalence test.
+
+For each response, the null hypothesis is:
+
+> H₀: true mean %W ≥ Δ (EI prey consumption equals or exceeds the threshold)
+
+and the alternative is:
+
+> Hₐ: true mean %W < Δ (EI prey consumption is below the threshold)
+
+We reject H₀ — and conclude consumption is below the threshold — when the
+**90% upper bootstrap CI** on mean %W falls below Δ. This corresponds to a
+one-sided α = 0.05 test (the 90% CI upper bound is the critical value for
+a one-sided test at α = 0.05).
+
+**Thresholds (Δ):** No universally accepted benchmark exists for "substantial
+predation" in diet ecology. Tests are run at Δ = 5% and Δ = 10%, reflecting
+common heuristics for a minor dietary component, with 10% treated as the
+primary threshold in the sensitivity plots. A sensitivity analysis tests
+conclusions across Δ = 5% to 40%.
+
+**Response variables:** five prey groupings, each tested as both percent by
+mass (%W) and frequency of occurrence (%FO):
+
+| Response | Description |
+|---|---|
+| Fish EI | `fish_ei` only |
+| Focal Fish EI | Epinephelidae + Lutjanidae + Haemulidae |
+| Invert EI | `invert_ei` only |
+| Fish NEI | `fish_nei` only |
+| Invert NEI | `invert_nei` only |
+
+All analyses use **adult fish only** (juveniles excluded). Penaeid shrimp are
+reclassified as `invert_nei` before analysis (see the build-data chunk).
+
+**Document structure:**
+
+1. %W, non-empty stomachs (per-fish %W, then averaged across fish)
+2. %FO, non-empty stomachs
+3. %FO, all adult stomachs including empty ones (**manuscript analysis**)
+4. Fishing gear: male vs. female comparison and relationship with body size
+   (exploratory; not reported in the manuscript)
+
+**Input:** `data/df_diet_clean.rds` (from `01_data_prep.qmd`)
+
+**Manuscript outputs:** Figure 3 and the %FO values and 90% CIs in the
+Results come from the section *Equivalence tests: %FO including empty
+stomachs* (N = 775 adults). The silhouettes in Figure 3 are downloaded from
+PhyloPic at render time, so an internet connection is required.
+
+---
+
+## Setup
+
+```{r}
+#| label: setup
+
+library(tidyverse)
+library(knitr)       # kable() tables
+library(patchwork)   # combine ggplots
+library(rphylopic)   # prey silhouettes in Figure 3 (needs internet access)
+
+# ── Primary equivalence threshold (%) ─────────────────────────────────────
+primary_threshold <- 10
+
+# ── Sensitivity analysis range (%) ────────────────────────────────────────
+sensitivity_range <- seq(5, 40, by = 1)
+
+# ── Bootstrap settings ────────────────────────────────────────────────────
+# Each bootstrap chunk resets the seed so that its results reproduce
+# regardless of which chunks were run before it.
+n_boot    <- 5000
+boot_seed <- 42
+```
+
+---
+
+## Build dataset
+
+```{r}
+#| label: build-data
+
+# Penaeid shrimp are coded as EI invertebrates in the raw data but are
+# treated as non-economically important for this analysis. (All penaeid
+# records come from juveniles, so this has no effect on the adult results.)
+df_diet <- readRDS("data/df_diet_clean.rds") |>
+  mutate(
+    fish_invert_category = if_else(
+      prey_family == "Penaeidae",
+      "invert_nei",
+      as.character(fish_invert_category)
+    )
+  )
+
+cat("Penaeidae rows reclassified to invert_nei:",
+    sum(df_diet$prey_family == "Penaeidae", na.rm = TRUE), "\n")
+
+valid_cats     <- c("fish_ei", "fish_nei", "invert_ei", "invert_nei")
+# Families most often cited in fisher complaints about Goliath Grouper
+focal_families <- c("Epinephelidae", "Lutjanidae", "Haemulidae")
+
+# ── Per-fish prey mass by category ────────────────────────────────────────
+df_prey <- df_diet |>
+  filter(fish_invert_category %in% valid_cats, !is.na(prey_weight_g)) |>
+  group_by(fish_id, fish_invert_category) |>
+  summarise(mass_g = sum(prey_weight_g), .groups = "drop") |>
+  pivot_wider(names_from = fish_invert_category, values_from = mass_g,
+              values_fill = 0)
+
+# Guarantee all four category columns exist even if one category is absent
+for (cat in valid_cats) {
+  if (!cat %in% names(df_prey)) df_prey[[cat]] <- 0
+}
+
+# ── Per-fish mass for focal families (fish prey only) ─────────────────────
+df_focal <- df_diet |>
+  filter(fish_invert_category %in% c("fish_ei", "fish_nei"),
+         !is.na(prey_weight_g)) |>
+  mutate(is_focal = prey_family %in% focal_families) |>
+  group_by(fish_id) |>
+  summarise(focal_mass = sum(prey_weight_g[is_focal]), .groups = "drop")
+
+# ── Fish metadata ──────────────────────────────────────────────────────────
+df_meta <- df_diet |> distinct(fish_id, tl_cm, sex, region, age_class)
+
+# ── Assemble fish-level dataset (non-empty stomachs only) ─────────────────
+df_model <- df_meta |>
+  left_join(df_prey,   by = "fish_id") |>
+  left_join(df_focal,  by = "fish_id") |>
+  mutate(across(all_of(valid_cats), \(x) replace_na(x, 0)),
+         focal_mass = replace_na(focal_mass, 0),
+         total_mass = fish_ei + fish_nei + invert_ei + invert_nei) |>
+  filter(total_mass > 0,
+         age_class == "adult") |>
+  mutate(
+    w_ei_total    = (fish_ei + invert_ei) / total_mass * 100,
+    w_fish_ei     = fish_ei              / total_mass * 100,
+    w_fish_nei    = fish_nei             / total_mass * 100,
+    w_invert_ei   = invert_ei            / total_mass * 100,
+    w_invert_nei  = invert_nei           / total_mass * 100,
+    w_focal       = focal_mass           / total_mass * 100
+  )
+
+cat("Non-empty adult stomachs:", nrow(df_model), "\n")
+```
+
+---
+
+## Bootstrap helper
+
+```{r}
+#| label: boot-fn
+
+# One-sided bootstrap equivalence test.
+#   df, col    : data frame and name of the per-fish response column (0-100 scale)
+#   threshold  : equivalence threshold Δ, in percent
+#   B          : number of bootstrap resamples of fish
+# Returns: observed mean, 90% percentile CI (the upper bound is the critical
+# value), one-sided p-value (share of resampled means >= Δ), and equiv
+# (TRUE when the 90% upper bound < Δ, i.e. H0 rejected at one-sided α = 0.05).
+equiv_test <- function(df, col, threshold, B = n_boot) {
+  x    <- df[[col]]
+  obs  <- mean(x)
+  boot <- replicate(B, mean(x[sample(length(x), replace = TRUE)]))
+  list(
+    estimate  = obs,
+    ci90_low  = unname(quantile(boot, 0.05)),
+    ci90_high = unname(quantile(boot, 0.95)),
+    p_value   = mean(boot >= threshold),
+    equiv     = quantile(boot, 0.95) < threshold   # TRUE = reject H0
+  )
+}
+```
+
+---
+
+## Equivalence tests: %W, non-empty stomachs
+
+```{r}
+#| label: primary-tests
+
+set.seed(boot_seed)
+
+# Named vector: column name = response, value = display label
+responses <- c(
+  "w_fish_ei"    = "Fish EI",
+  "w_focal"      = "Focal families\n(Epin. + Lutj. + Haem.)",
+  "w_invert_ei"  = "Invert EI",
+  "w_fish_nei"   = "Fish NEI",
+  "w_invert_nei" = "Invert NEI"
+)
+
+primary_results <- imap(responses, \(label, col) {
+  res10 <- equiv_test(df_model, col, 10)
+  res5  <- equiv_test(df_model, col,  5)
+  tibble(
+    response  = label,
+    mean_W    = round(res10$estimate,  2),
+    CI90_low  = round(res10$ci90_low,  2),
+    CI90_high = round(res10$ci90_high, 2),
+    p_10      = round(res10$p_value,   4),
+    p_5       = round(res5$p_value,    4),
+    equiv_10  = res10$equiv,
+    equiv_5   = res5$equiv
+  )
+}) |>
+  list_rbind()
+
+primary_results |>
+  mutate(
+    conclusion_10 = ifelse(equiv_10, "Below 10%", "Cannot conclude"),
+    conclusion_5  = ifelse(equiv_5,  "Below 5%",  "Cannot conclude")
+  ) |>
+  select(-equiv_10, -equiv_5) |>
+  kable(
+    col.names = c("Response", "Mean %W", "90% CI low", "90% CI high",
+                  "p (Δ=10%)", "p (Δ=5%)", "Δ=10%", "Δ=5%"),
+    caption   = paste0("One-sided bootstrap equivalence tests at Δ = 5% and 10%",
+                       " (n = ", nrow(df_model),
+                       " non-empty stomachs; 5 000 resamples).",
+                       " Conclusion = 'Below threshold' when 90% upper CI < Δ (α = 0.05).")
+  )
+```
+
+### Forest plot
+
+```{r}
+#| label: forest-plot
+#| fig-width: 8
+#| fig-height: 4.5
+
+primary_results |>
+  mutate(
+    # levels bottom-to-top so ggplot displays top-to-bottom as requested
+    response = factor(response,
+                      levels = rev(responses)),
+    status   = case_when(
+      equiv_5  ~ "Below both thresholds",
+      equiv_10 ~ "Below 10% only",
+      TRUE     ~ "Above both thresholds"
+    ),
+    status = factor(status, levels = c("Below both thresholds",
+                                       "Below 10% only",
+                                       "Above both thresholds"))
+  ) |>
+  ggplot(aes(x = mean_W, y = response, colour = status)) +
+  geom_vline(xintercept =  5, linetype = "dashed", colour = "#666666", linewidth = 0.7) +
+  geom_vline(xintercept = 10, linetype = "dashed", colour = "#333333", linewidth = 0.7) +
+  annotate("text", x =  5, y = Inf, label = "Δ = 5%",
+           hjust = -0.15, vjust = 1.5, size = 3.2, colour = "#666666") +
+  annotate("text", x = 10, y = Inf, label = "Δ = 10%",
+           hjust = -0.15, vjust = 1.5, size = 3.2, colour = "#333333") +
+  geom_errorbarh(aes(xmin = CI90_low, xmax = CI90_high),
+                 height = 0.25, linewidth = 0.8) +
+  geom_point(size = 3.5) +
+  scale_colour_manual(
+    values = c("Below both thresholds" = "#2E8B57",
+               "Below 10% only"        = "#F0A500",
+               "Above both thresholds" = "#C0392B"),
+    name = NULL
+  ) +
+  scale_x_continuous(labels = \(x) paste0(x, "%"),
+                     limits = c(0, NA), expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title    = "Equivalence test: mean %W vs. thresholds (Δ = 5% and 10%)",
+    subtitle = "Points = mean %W; bars = 90% bootstrap CI.",
+    x        = "Mean per-fish %W",
+    y        = NULL
+  ) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "bottom")
+```
+
+---
+
+## Sensitivity analysis
+
+Tests whether the equivalence conclusion holds across a range of thresholds
+(Δ = `r min(sensitivity_range)`–`r max(sensitivity_range)`%). For each
+threshold, the 90% upper CI is compared against Δ. The curve shows how
+close each response comes to supporting equivalence as Δ increases.
+
+```{r}
+#| label: sensitivity
+#| fig-width: 9
+#| fig-height: 6
+
+set.seed(boot_seed)
+
+# Pre-compute 90% upper CI for each response (threshold-independent)
+boot_uppers <- imap(responses, \(label, col) {
+  x    <- df_model[[col]]
+  boot <- replicate(n_boot, mean(x[sample(length(x), replace = TRUE)]))
+  tibble(response = label, ci90_high = quantile(boot, 0.95))
+}) |>
+  list_rbind()
+
+# For each threshold, check if upper CI < threshold
+sens_df <- expand_grid(
+  boot_uppers,
+  threshold = sensitivity_range
+) |>
+  mutate(
+    equiv     = ci90_high < threshold,
+    response  = factor(response, levels = responses)
+  )
+
+ggplot(sens_df, aes(x = threshold, y = ci90_high,
+                    colour = response, group = response)) +
+  geom_abline(slope = 1, intercept = 0,
+              linetype = "dashed", colour = "grey50", linewidth = 0.6) +
+  annotate("text", x = max(sensitivity_range) * 0.97, y = max(sensitivity_range),
+           label = "Δ line", hjust = 1, vjust = -0.4,
+           size = 3, colour = "grey50") +
+  geom_line(linewidth = 1) +
+  geom_vline(xintercept = primary_threshold,
+             linetype = "dotted", colour = "grey40") +
+  annotate("text", x = primary_threshold, y = Inf,
+           label = paste0("Primary Δ = ", primary_threshold, "%"),
+           hjust = -0.1, vjust = 1.5, size = 3.2, colour = "grey40") +
+  scale_colour_brewer(palette = "Set1", name = NULL) +
+  scale_x_continuous(labels = \(x) paste0(x, "%")) +
+  scale_y_continuous(labels = \(x) paste0(x, "%")) +
+  labs(
+    title    = "Sensitivity: 90% upper CI vs. equivalence threshold",
+    subtitle = paste0("Equivalence is supported when a curve falls BELOW the dashed diagonal.",
+                      "\nVertical dotted line = primary threshold (Δ = ",
+                      primary_threshold, "%)."),
+    x = "Equivalence threshold Δ (%W)",
+    y = "90% bootstrap upper CI on mean %W"
+  ) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "right")
+```
+
+```{r}
+#| label: sensitivity-table
+
+# Minimum threshold at which equivalence is first supported for each response
+sens_df |>
+  filter(equiv) |>
+  group_by(response) |>
+  summarise(min_threshold = min(threshold), .groups = "drop") |>
+  arrange(min_threshold) |>
+  kable(
+    col.names = c("Response", "Min Δ (%) for equivalence"),
+    caption   = "Smallest threshold at which the 90% upper CI falls below Δ (i.e., equivalence first supported)."
+  )
+```
+
+---
+
+## Equivalence tests: %FO, non-empty stomachs
+
+Repeats all tests using **frequency of occurrence** as the response instead of
+%W. For each fish, the response is binary (1 = prey category present in
+stomach, 0 = absent); the metric is the proportion of fish containing that
+category × 100. The denominator is all non-empty adult stomachs
+(n = `r nrow(df_model)`).
+
+```{r}
+#| label: fo-build
+
+# Columns stored on 0–100 scale so mean(x) returns %FO directly,
+# consistent with the percent-scale thresholds used in equiv_test.
+df_fo <- df_model |>
+  mutate(
+    fo_fish_ei    = if_else(fish_ei    > 0, 100, 0),
+    fo_fish_nei   = if_else(fish_nei   > 0, 100, 0),
+    fo_invert_ei  = if_else(invert_ei  > 0, 100, 0),
+    fo_invert_nei = if_else(invert_nei > 0, 100, 0),
+    fo_focal      = if_else(focal_mass > 0, 100, 0)
+  )
+```
+
+```{r}
+#| label: fo-tests
+
+set.seed(boot_seed)
+
+responses_fo <- c(
+  "fo_fish_ei"    = "Fish EI",
+  "fo_focal"      = "Focal Fish EI",
+  "fo_invert_ei"  = "Invert EI",
+  "fo_fish_nei"   = "Fish NEI",
+  "fo_invert_nei" = "Invert NEI"
+)
+
+fo_results <- imap(responses_fo, \(label, col) {
+  res10 <- equiv_test(df_fo, col, 10)
+  res5  <- equiv_test(df_fo, col,  5)
+  tibble(
+    response  = label,
+    mean_FO   = round(res10$estimate,  2),
+    CI90_low  = round(res10$ci90_low,  2),
+    CI90_high = round(res10$ci90_high, 2),
+    p_10      = round(res10$p_value,   4),
+    p_5       = round(res5$p_value,    4),
+    equiv_10  = res10$equiv,
+    equiv_5   = res5$equiv
+  )
+}) |>
+  list_rbind()
+
+fo_results |>
+  mutate(
+    conclusion_10 = ifelse(equiv_10, "Below 10%", "Cannot conclude"),
+    conclusion_5  = ifelse(equiv_5,  "Below 5%",  "Cannot conclude")
+  ) |>
+  select(-equiv_10, -equiv_5) |>
+  kable(
+    col.names = c("Response", "Mean %FO", "90% CI low", "90% CI high",
+                  "p (Δ=10%)", "p (Δ=5%)", "Δ=10%", "Δ=5%"),
+    caption   = paste0("One-sided bootstrap equivalence tests (%FO) at Δ = 5% and 10%",
+                       " (n = ", nrow(df_fo),
+                       " non-empty adult stomachs; 5 000 resamples).",
+                       " Conclusion = 'Below threshold' when 90% upper CI < Δ (α = 0.05).")
+  )
+```
+
+### Forest plot — %FO
+
+```{r}
+#| label: fo-forest
+#| fig-width: 8
+#| fig-height: 4.5
+
+fo_results |>
+  mutate(response = factor(response, levels = rev(responses_fo))) |>
+  ggplot(aes(x = mean_FO, y = response)) +
+  geom_vline(xintercept =  5, linetype = "dashed", colour = "grey50", linewidth = 0.7) +
+  geom_vline(xintercept = 10, linetype = "dashed", colour = "grey20", linewidth = 0.7) +
+  geom_errorbarh(aes(xmin = CI90_low, xmax = CI90_high),
+                 height = 0.25, linewidth = 0.8, colour = "grey20") +
+  geom_point(size = 3.5, colour = "grey20") +
+  scale_x_continuous(labels = \(x) paste0(x, "%"),
+                     limits = c(0, NA), expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    x = "Percent of stomachs containing prey category",
+    y = NULL
+  ) +
+  theme_bw(base_size = 14) +
+  theme(legend.position = "none")
+```
+
+### Sensitivity analysis — %FO
+
+```{r}
+#| label: fo-sensitivity
+#| fig-width: 9
+#| fig-height: 6
+
+set.seed(boot_seed)
+
+boot_uppers_fo <- imap(responses_fo, \(label, col) {
+  x    <- df_fo[[col]]
+  boot <- replicate(n_boot, mean(x[sample(length(x), replace = TRUE)]))
+  tibble(response = label, ci90_high = quantile(boot, 0.95))
+}) |>
+  list_rbind()
+
+sens_fo <- expand_grid(boot_uppers_fo, threshold = sensitivity_range) |>
+  mutate(
+    equiv    = ci90_high < threshold,
+    response = factor(response, levels = responses_fo)
+  )
+
+ggplot(sens_fo, aes(x = threshold, y = ci90_high,
+                    colour = response, group = response)) +
+  geom_abline(slope = 1, intercept = 0,
+              linetype = "dashed", colour = "grey50", linewidth = 0.6) +
+  annotate("text", x = max(sensitivity_range) * 0.97, y = max(sensitivity_range),
+           label = "Δ line", hjust = 1, vjust = -0.4,
+           size = 3, colour = "grey50") +
+  geom_line(linewidth = 1) +
+  geom_vline(xintercept = primary_threshold,
+             linetype = "dotted", colour = "grey40") +
+  annotate("text", x = primary_threshold, y = Inf,
+           label = paste0("Primary Δ = ", primary_threshold, "%"),
+           hjust = -0.1, vjust = 1.5, size = 3.2, colour = "grey40") +
+  scale_colour_brewer(palette = "Set1", name = NULL) +
+  scale_x_continuous(labels = \(x) paste0(x, "%")) +
+  scale_y_continuous(labels = \(x) paste0(x, "%")) +
+  labs(
+    title    = "Sensitivity: 90% upper CI (%FO) vs. equivalence threshold",
+    subtitle = "Equivalence supported when curve falls BELOW the dashed diagonal.",
+    x = "Equivalence threshold Δ (%FO)",
+    y = "90% bootstrap upper CI on mean %FO"
+  ) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "right")
+```
+
+```{r}
+#| label: fo-sensitivity-table
+
+sens_fo |>
+  filter(equiv) |>
+  group_by(response) |>
+  summarise(min_threshold = min(threshold), .groups = "drop") |>
+  arrange(min_threshold) |>
+  kable(
+    col.names = c("Response", "Min Δ (%) for equivalence"),
+    caption   = "Smallest threshold at which equivalence is first supported (%FO)."
+  )
+```
+
+## Equivalence tests: %FO including empty stomachs (manuscript)
+
+This is the analysis reported in the manuscript (Figure 3 and Results).
+
+Repeats the %FO equivalence tests with **all adult fish** as the denominator,
+including those with empty stomachs. An empty stomach contributes 0 to every
+prey category — the fish was sampled and no EI prey was detected. This is the
+more conservative framing and will produce equal or lower %FO estimates than
+the non-empty-stomach analysis above.
+
+> %W analyses are unaffected — empty stomachs have no mass denominator and
+> cannot contribute to proportional weight calculations.
+
+```{r}
+#| label: fo-empty-build
+
+# All adult fish (empty stomachs included), FO columns on 0–100 scale
+df_fo_all <- df_diet |>
+  distinct(fish_id, age_class) |>
+  filter(age_class == "adult") |>
+  left_join(
+    df_diet |>
+      filter(fish_invert_category %in% valid_cats, !is.na(prey_weight_g)) |>
+      group_by(fish_id) |>
+      summarise(
+        fish_ei    = sum(prey_weight_g[fish_invert_category == "fish_ei"]),
+        fish_nei   = sum(prey_weight_g[fish_invert_category == "fish_nei"]),
+        invert_ei  = sum(prey_weight_g[fish_invert_category == "invert_ei"]),
+        invert_nei = sum(prey_weight_g[fish_invert_category == "invert_nei"]),
+        .groups = "drop"
+      ),
+    by = "fish_id"
+  ) |>
+  left_join(
+    df_diet |>
+      filter(fish_invert_category %in% c("fish_ei", "fish_nei"),
+             !is.na(prey_weight_g)) |>
+      mutate(is_focal = prey_family %in% focal_families) |>
+      group_by(fish_id) |>
+      summarise(focal_mass = sum(prey_weight_g[is_focal]), .groups = "drop"),
+    by = "fish_id"
+  ) |>
+  mutate(across(c(fish_ei, fish_nei, invert_ei, invert_nei, focal_mass),
+                \(x) replace_na(x, 0)),
+         fo_fish_ei    = if_else(fish_ei    > 0, 100, 0),
+         fo_fish_nei   = if_else(fish_nei   > 0, 100, 0),
+         fo_invert_ei  = if_else(invert_ei  > 0, 100, 0),
+         fo_invert_nei = if_else(invert_nei > 0, 100, 0),
+         fo_focal      = if_else(focal_mass > 0, 100, 0))
+
+cat("Non-empty stomachs:", nrow(df_fo),    "\n")
+cat("All adult stomachs:", nrow(df_fo_all), "\n")
+cat("Empty stomachs added:", nrow(df_fo_all) - nrow(df_fo), "\n")
+```
+
+```{r}
+#| label: fo-empty-tests
+
+set.seed(boot_seed)
+
+fo_empty_results <- imap(responses_fo, \(label, col) {
+  res10 <- equiv_test(df_fo_all, col, 10)
+  res5  <- equiv_test(df_fo_all, col,  5)
+  tibble(
+    response  = label,
+    mean_FO   = round(res10$estimate,  2),
+    CI90_low  = round(res10$ci90_low,  2),
+    CI90_high = round(res10$ci90_high, 2),
+    p_10      = round(res10$p_value,   4),
+    p_5       = round(res5$p_value,    4),
+    equiv_10  = res10$equiv,
+    equiv_5   = res5$equiv
+  )
+}) |>
+  list_rbind()
+
+fo_empty_results |>
+  mutate(
+    conclusion_10 = ifelse(equiv_10, "Below 10%", "Cannot conclude"),
+    conclusion_5  = ifelse(equiv_5,  "Below 5%",  "Cannot conclude")
+  ) |>
+  select(-equiv_10, -equiv_5) |>
+  kable(
+    col.names = c("Response", "Mean %FO", "90% CI low", "90% CI high",
+                  "p (Δ=10%)", "p (Δ=5%)", "Δ=10%", "Δ=5%"),
+    caption   = paste0("Equivalence tests (%FO, all adults incl. empty stomachs)",
+                       " at Δ = 5% and 10%",
+                       " (n = ", nrow(df_fo_all), "; 5 000 resamples).")
+  )
+```
+
+### Forest plot: %FO including empty stomachs (Figure 3)
+
+```{r}
+#| label: fo-empty-forest
+#| fig-width: 8
+#| fig-height: 4.5
+
+# ── Silhouette x positions from all-stomachs means ────────────────────────
+# PhyloPic UUIDs: snapper (Fish EI), spiny lobster (Invert EI),
+# burrfish (Fish NEI), hermit crab (Invert NEI). Each silhouette is placed
+# at the mean %FO of its category; y positions are set by hand.
+# Factor levels bottom→top: Invert NEI=1, Fish NEI=2, Invert EI=3,
+#                           Focal Fish EI=4, Fish EI=5
+fe_x <- setNames(fo_empty_results$mean_FO, fo_empty_results$response)
+
+fo_empty_results |>
+  mutate(response = factor(response, levels = rev(responses_fo))) |>
+  ggplot(aes(x = mean_FO, y = response)) +
+  geom_vline(xintercept =  5, linetype = "dashed", colour = "grey50", linewidth = 0.7) +
+  geom_vline(xintercept = 10, linetype = "dashed", colour = "grey20", linewidth = 0.7) +
+  geom_errorbarh(aes(xmin = CI90_low, xmax = CI90_high),
+                 height = 0.25, linewidth = 0.8, colour = "grey20") +
+  geom_point(size = 3.5, colour = "grey20") +
+  # snapper (Fish EI): between rows 4–5, faces right (default)
+  geom_phylopic(uuid = "7a641a90-bf5c-43f0-8839-0eab34ddd3f3",
+                x = fe_x["Fish EI"], y = 4.5,
+                height = 0.42, colour = "grey20") +
+  # lobster (Invert EI): rotated 90° CW to face left
+  geom_phylopic(uuid = "d96e18f2-c9d6-4b2e-914c-678ed3c72a28",
+                x = fe_x["Invert EI"], y = 3.45,
+                height = 0.58, angle = -90, colour = "grey20") +
+  # burrfish (Fish NEI): just above row 2, much smaller
+  geom_phylopic(uuid = "0280aad8-01b8-4cdd-a574-fcb71bba5df8",
+                x = fe_x["Fish NEI"], y = 2.35,
+                height = 0.22, colour = "grey20") +
+  # hermit crab (Invert NEI): just above row 1, smaller and flipped left
+  geom_phylopic(uuid = "6b0a5129-4184-46ca-a7b8-e38838e12194",
+                x = fe_x["Invert NEI"], y = 1.35,
+                height = 0.40, horizontal = TRUE, colour = "grey20") +
+  scale_x_continuous(labels = \(x) paste0(x, "%"),
+                     limits = c(0, NA), expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    x = "Percent of stomachs containing prey category",
+    y = NULL
+  ) +
+  theme_bw(base_size = 14) +
+  theme(legend.position = "none")
+```
+
+### Sensitivity analysis — %FO including empty stomachs
+
+```{r}
+#| label: fo-empty-sensitivity
+#| fig-width: 9
+#| fig-height: 6
+
+set.seed(boot_seed)
+
+boot_uppers_fo_all <- imap(responses_fo, \(label, col) {
+  x    <- df_fo_all[[col]]
+  boot <- replicate(n_boot, mean(x[sample(length(x), replace = TRUE)]))
+  tibble(response = label, ci90_high = quantile(boot, 0.95))
+}) |>
+  list_rbind()
+
+sens_fo_all <- expand_grid(boot_uppers_fo_all, threshold = sensitivity_range) |>
+  mutate(
+    equiv    = ci90_high < threshold,
+    response = factor(response, levels = responses_fo)
+  )
+
+ggplot(sens_fo_all, aes(x = threshold, y = ci90_high,
+                        colour = response, group = response)) +
+  geom_abline(slope = 1, intercept = 0,
+              linetype = "dashed", colour = "grey50", linewidth = 0.6) +
+  annotate("text", x = max(sensitivity_range) * 0.97, y = max(sensitivity_range),
+           label = "Δ line", hjust = 1, vjust = -0.4,
+           size = 3, colour = "grey50") +
+  geom_line(linewidth = 1) +
+  geom_vline(xintercept = primary_threshold,
+             linetype = "dotted", colour = "grey40") +
+  annotate("text", x = primary_threshold, y = Inf,
+           label = paste0("Primary Δ = ", primary_threshold, "%"),
+           hjust = -0.1, vjust = 1.5, size = 3.2, colour = "grey40") +
+  scale_colour_brewer(palette = "Set1", name = NULL) +
+  scale_x_continuous(labels = \(x) paste0(x, "%")) +
+  scale_y_continuous(labels = \(x) paste0(x, "%")) +
+  labs(
+    title    = "Sensitivity: 90% upper CI (%FO, all adults) vs. equivalence threshold",
+    subtitle = "Equivalence supported when curve falls BELOW the dashed diagonal.",
+    x = "Equivalence threshold Δ (%FO)",
+    y = "90% bootstrap upper CI on mean %FO"
+  ) +
+  theme_bw(base_size = 12) +
+  theme(legend.position = "right")
+
+sens_fo_all |>
+  filter(equiv) |>
+  group_by(response) |>
+  summarise(min_threshold = min(threshold), .groups = "drop") |>
+  arrange(min_threshold) |>
+  kable(
+    col.names = c("Response", "Min Δ (%) for equivalence"),
+    caption   = "Smallest threshold at which equivalence is first supported (%FO, all adults incl. empty stomachs)."
+  )
+```
+
+---
+
+## Fishing gear: male vs. female adults
+
+*Exploratory; not reported in the manuscript.*
+
+Tests whether adult males and females differ in the **presence** and **mass**
+of fishing gear recovered from stomachs. Fishing gear in the stomach is
+identified by `fishing_gear == "Y"`; mass is recorded in
+`fishing_gear_weight_g`. All adults with known sex (male or female) are
+included; fish with no gear contribute presence = 0 and mass = 0 g.
+
+The TOST here is a **two-sample equivalence test**: the response is the
+difference (male − female) in mean %FO or mean gear mass, and equivalence
+is declared when the 90% bootstrap CI on that difference falls within the
+equivalence bounds [−Δ, +Δ].
+
+> **Directionality:** a positive estimate means males exceed females (more
+> frequent or heavier gear ingestion); a negative estimate means females
+> exceed males. A CI that lies entirely above zero — even if within [−Δ, +Δ]
+> — supports equivalence statistically but also indicates a consistent
+> directional difference favouring males.
+
+### Build dataset
+
+```{r}
+#| label: gear-data
+
+# Fish-level gear summary for adult males and females
+df_gear <- df_diet |>
+  filter(age_class == "adult",
+         tolower(sex) %in% c("male", "female")) |>
+  group_by(fish_id, sex) |>
+  summarise(
+    has_gear  = as.integer(any(fishing_gear == "Y", na.rm = TRUE)),
+    gear_mass = sum(fishing_gear_weight_g,           na.rm = TRUE),
+    tl_cm     = first(tl_cm),
+    .groups   = "drop"
+  ) |>
+  mutate(sex = factor(tolower(sex), levels = c("female", "male")))
+
+cat("Adult fish by sex:\n")
+df_gear |> count(sex) |> print()
+cat("Fish with gear present:\n")
+df_gear |> count(sex, has_gear) |> print()
+```
+
+### Exploratory plots
+
+```{r}
+#| label: gear-plots
+#| fig-width: 9
+#| fig-height: 4.5
+
+gear_pal <- c("female" = "#9B59B6", "male" = "#2E86C1")
+
+# Presence: proportion per sex
+p_fo <- df_gear |>
+  group_by(sex) |>
+  summarise(prop = mean(has_gear) * 100, n = n(), .groups = "drop") |>
+  mutate(se = sqrt(prop * (100 - prop) / n)) |>
+  ggplot(aes(x = sex, y = prop, fill = sex)) +
+  geom_col(width = 0.55, alpha = 0.85) +
+  geom_errorbar(aes(ymin = prop - se, ymax = prop + se),
+                width = 0.2, colour = "grey30") +
+  scale_fill_manual(values = gear_pal, guide = "none") +
+  scale_y_continuous(labels = \(x) paste0(x, "%"), limits = c(0, 100)) +
+  labs(title = "Gear presence (%FO)",
+       x = NULL, y = "% of stomachs with gear") +
+  theme_bw(base_size = 12)
+
+# Mass: violin + box for all fish (zeros included)
+p_mass_all <- df_gear |>
+  ggplot(aes(x = sex, y = gear_mass, fill = sex)) +
+  geom_violin(alpha = 0.4, trim = TRUE) +
+  geom_boxplot(width = 0.18, outlier.shape = 16,
+               outlier.alpha = 0.4, colour = "grey20") +
+  scale_fill_manual(values = gear_pal, guide = "none") +
+  scale_y_continuous(labels = scales::comma) +
+  labs(title = "Gear mass — all fish (incl. zeros)",
+       x = NULL, y = "Gear mass (g)") +
+  theme_bw(base_size = 12)
+
+# Mass: violin + box for fish WITH gear only
+p_mass_pos <- df_gear |>
+  filter(has_gear == 1) |>
+  ggplot(aes(x = sex, y = gear_mass, fill = sex)) +
+  geom_violin(alpha = 0.4, trim = TRUE) +
+  geom_boxplot(width = 0.18, outlier.shape = 16,
+               outlier.alpha = 0.4, colour = "grey20") +
+  scale_fill_manual(values = gear_pal, guide = "none") +
+  scale_y_continuous(labels = scales::comma) +
+  labs(title = "Gear mass — fish with gear only",
+       x = NULL, y = "Gear mass (g)") +
+  theme_bw(base_size = 12)
+
+p_fo + p_mass_all + p_mass_pos +
+  plot_annotation(
+    title    = "Fishing gear in Goliath Grouper stomachs — male vs. female adults",
+    subtitle = "Error bar on %FO = ±1 SE (raw proportions)",
+    theme    = theme(plot.title    = element_text(size = 13, face = "bold"),
+                     plot.subtitle = element_text(size = 10, colour = "grey40"))
+  )
+```
+
+### Bootstrapped mean ± SE — %FO and gear mass
+
+```{r}
+#| label: gear-mean-se-plots
+#| fig-width: 7
+#| fig-height: 4.5
+
+set.seed(boot_seed)
+df_gear_boot <- df_gear |>
+  group_by(sex) |>
+  reframe(
+    fo_mean   = mean(has_gear * 100),
+    fo_se     = sd(replicate(5000, mean(sample(has_gear * 100, replace = TRUE)))),
+    mass_mean = mean(gear_mass),
+    mass_se   = sd(replicate(5000, mean(sample(gear_mass,      replace = TRUE))))
+  )
+
+p_fo_boot <- ggplot(df_gear_boot, aes(x = sex, y = fo_mean, fill = sex)) +
+  geom_errorbar(aes(ymin = fo_mean - fo_se, ymax = fo_mean + fo_se),
+                width = 0.15, colour = "grey30") +
+  geom_point(shape = 21, size = 5, colour = "grey20") +
+  scale_fill_manual(values = gear_pal, guide = "none") +
+  scale_y_continuous(labels = \(x) paste0(x, "%")) +
+  labs(x = NULL, y = "% of stomachs with gear") +
+  theme_bw(base_size = 12)
+
+p_mass_boot <- ggplot(df_gear_boot, aes(x = sex, y = mass_mean, fill = sex)) +
+  geom_errorbar(aes(ymin = mass_mean - mass_se, ymax = mass_mean + mass_se),
+                width = 0.15, colour = "grey30") +
+  geom_point(shape = 21, size = 5, colour = "grey20") +
+  scale_fill_manual(values = gear_pal, guide = "none") +
+  scale_y_continuous(labels = scales::comma) +
+  labs(x = NULL, y = "Mean gear mass (g)") +
+  theme_bw(base_size = 12)
+
+p_fo_boot + p_mass_boot +
+  plot_annotation(
+    title    = "Fishing gear in Goliath Grouper stomachs — male vs. female adults",
+    subtitle = "Bars = bootstrapped mean ± 1 SE (5 000 resamples)  |  zeros included in mass",
+    theme    = theme(plot.title    = element_text(size = 13, face = "bold"),
+                     plot.subtitle = element_text(size = 10, colour = "grey40"))
+  )
+```
+
+### Two-sample TOST
+
+```{r}
+#| label: gear-tost-fn
+
+# Bootstrap CI on the difference (male − female) for any scalar metric.
+# equiv_bounds: symmetric equivalence limit (e.g., 10 means [-10, +10]).
+tost_2sample <- function(df, metric_fn, equiv_bounds, B = n_boot) {
+  obs  <- metric_fn(df)
+  boot <- replicate(B, {
+    d <- df[sample(nrow(df), replace = TRUE), ]
+    metric_fn(d)
+  })
+  list(
+    estimate  = obs,
+    ci90_low  = unname(quantile(boot, 0.05)),
+    ci90_high = unname(quantile(boot, 0.95)),
+    p_lower   = mean(boot <= -equiv_bounds),
+    p_upper   = mean(boot >=  equiv_bounds),
+    equiv     = quantile(boot, 0.05) > -equiv_bounds &
+                quantile(boot, 0.95) <  equiv_bounds
+  )
+}
+
+# Metric functions: difference (male mean − female mean)
+fo_diff   <- function(d) {
+  means <- tapply(d$has_gear  * 100, d$sex, mean)
+  means["male"] - means["female"]
+}
+mass_diff <- function(d) {
+  means <- tapply(d$gear_mass, d$sex, mean)
+  means["male"] - means["female"]
+}
+```
+
+```{r}
+#| label: gear-tost-run
+
+set.seed(boot_seed)
+
+# Equivalence bounds
+gear_fo_bound   <- 10   # percentage points
+gear_mass_bound <- 10   # grams
+
+res_fo   <- tost_2sample(df_gear, fo_diff,   gear_fo_bound)
+res_mass <- tost_2sample(df_gear, mass_diff, gear_mass_bound)
+
+gear_tost <- tibble(
+  response   = c("Gear presence (%FO)", "Gear mass (g)"),
+  bound      = c(gear_fo_bound, gear_mass_bound),
+  estimate   = c(res_fo$estimate,   res_mass$estimate),
+  CI90_low   = c(res_fo$ci90_low,   res_mass$ci90_low),
+  CI90_high  = c(res_fo$ci90_high,  res_mass$ci90_high),
+  equiv      = c(res_fo$equiv,       res_mass$equiv)
+) |>
+  mutate(
+    across(c(estimate, CI90_low, CI90_high), \(x) round(x, 2)),
+    conclusion = ifelse(equiv, "Equivalent", "Cannot conclude")
+  )
+
+gear_tost |>
+  select(-equiv) |>
+  kable(
+    col.names = c("Response", "Bound (±Δ)", "Diff (M−F)",
+                  "90% CI low", "90% CI high", "Conclusion"),
+    caption   = paste0("Two-sample TOST: male − female difference in gear presence and mass",
+                       " (n = ", nrow(df_gear), " adults; 5 000 resamples).",
+                       " Equivalence declared when 90% CI falls within [−Δ, +Δ].")
+  )
+```
+
+### Forest plot — two-sample TOST
+
+```{r}
+#| label: gear-tost-plot
+#| fig-width: 8
+#| fig-height: 4
+
+# Build each panel separately so x-axis scales don't bleed across responses
+tost_panel <- function(row, xlab) {
+  status <- ifelse(row$equiv,
+                   "Equivalent (CI within ±Δ)",
+                   "Cannot conclude equivalence")
+  col <- if (row$equiv) "#2E8B57" else "#C0392B"
+  b   <- row$bound
+
+  ggplot(row, aes(x = estimate, y = 1)) +
+    annotate("rect", xmin = -b, xmax = b,
+             ymin = -Inf, ymax = Inf, fill = "grey90") +
+    geom_vline(xintercept = 0, colour = "grey50", linewidth = 0.6) +
+    geom_errorbarh(aes(xmin = CI90_low, xmax = CI90_high),
+                   height = 0.25, linewidth = 0.9, colour = col) +
+    geom_point(size = 4, colour = col) +
+    scale_x_continuous(limits = c(-b * 1.3, b * 1.3)) +
+    scale_y_continuous(limits = c(0.5, 1.5)) +
+    labs(x = xlab, y = NULL, subtitle = status) +
+    theme_bw(base_size = 12) +
+    theme(axis.text.y  = element_blank(),
+          axis.ticks.y = element_blank(),
+          plot.subtitle = element_text(colour = col, size = 10))
+}
+
+p_tost_fo   <- tost_panel(gear_tost[1, ], "Difference in %FO (male − female, pp)")
+p_tost_mass <- tost_panel(gear_tost[2, ], "Difference in mean mass (male − female, g)")
+
+p_tost_fo + p_tost_mass +
+  plot_annotation(
+    title    = "Two-sample TOST: male − female difference in fishing gear",
+    subtitle = "Shaded band = equivalence region [−Δ, +Δ]; bars = 90% bootstrap CI.",
+    theme    = theme(plot.title    = element_text(size = 13, face = "bold"),
+                     plot.subtitle = element_text(size = 10, colour = "grey40"))
+  )
+```
+
+### Gear vs. total length — does ingestion increase with body size?
+
+Tests whether the probability of gear presence and gear mass increase with
+total length, and whether this relationship differs between males and females.
+
+**Presence:** binomial GLM with TL, sex, and their interaction.
+**Mass:** linear model on log₁₊(gear mass) across all adults (zeros included);
+interaction with sex tested. Log-transformation stabilises variance given the
+right-skewed, zero-heavy distribution.
+
+```{r}
+#| label: gear-tl-models
+
+df_gear_tl <- df_gear |>
+  filter(!is.na(tl_cm)) |>
+  mutate(log_mass = log1p(gear_mass))
+
+# ── Presence — binomial GLM ────────────────────────────────────────────────
+m_pres_full <- glm(has_gear ~ tl_cm * sex, data = df_gear_tl, family = binomial)
+m_pres_add  <- glm(has_gear ~ tl_cm + sex, data = df_gear_tl, family = binomial)
+m_pres_tl   <- glm(has_gear ~ tl_cm,       data = df_gear_tl, family = binomial)
+m_pres_null <- glm(has_gear ~ 1,           data = df_gear_tl, family = binomial)
+
+# AIC table
+AIC(m_pres_null, m_pres_tl, m_pres_add, m_pres_full) |>
+  rownames_to_column("model") |>
+  mutate(
+    model     = c("Null", "TL only", "TL + sex", "TL × sex"),
+    delta_AIC = round(AIC - min(AIC), 2),
+    AIC       = round(AIC, 2)
+  ) |>
+  kable(caption = "Gear presence (binomial): AIC model comparison")
+
+# LRT: does dropping the interaction worsen fit?
+cat("\nLRT — interaction term (TL × sex vs. TL + sex):\n")
+anova(m_pres_add, m_pres_full, test = "LRT") |> print()
+
+# LRT: does dropping sex worsen fit?
+cat("\nLRT — sex term (TL + sex vs. TL only):\n")
+anova(m_pres_tl, m_pres_add, test = "LRT") |> print()
+
+# LRT: does dropping TL worsen fit?
+cat("\nLRT — TL term (TL only vs. null):\n")
+anova(m_pres_null, m_pres_tl, test = "LRT") |> print()
+
+cat("\nBest-supported presence model summary:\n")
+summary(m_pres_add)
+```
+
+```{r}
+#| label: gear-tl-mass-models
+
+# ── Mass — log1p Gaussian LM ───────────────────────────────────────────────
+m_mass_full <- lm(log_mass ~ tl_cm * sex, data = df_gear_tl)
+m_mass_add  <- lm(log_mass ~ tl_cm + sex, data = df_gear_tl)
+m_mass_tl   <- lm(log_mass ~ tl_cm,       data = df_gear_tl)
+m_mass_null <- lm(log_mass ~ 1,           data = df_gear_tl)
+
+AIC(m_mass_null, m_mass_tl, m_mass_add, m_mass_full) |>
+  rownames_to_column("model") |>
+  mutate(
+    model     = c("Null", "TL only", "TL + sex", "TL × sex"),
+    delta_AIC = round(AIC - min(AIC), 2),
+    AIC       = round(AIC, 2)
+  ) |>
+  kable(caption = "Gear mass — log1p (Gaussian): AIC model comparison")
+
+cat("\nLRT — interaction term (TL × sex vs. TL + sex):\n")
+anova(m_mass_add, m_mass_full) |> print()
+
+cat("\nLRT — sex term (TL + sex vs. TL only):\n")
+anova(m_mass_tl, m_mass_add) |> print()
+
+cat("\nLRT — TL term (TL only vs. null):\n")
+anova(m_mass_null, m_mass_tl) |> print()
+
+cat("\nBest-supported mass model summary:\n")
+summary(m_mass_add)
+```
+
+```{r}
+#| label: gear-tl-plots
+#| fig-width: 9
+#| fig-height: 8
+
+tl_seq_gear <- seq(min(df_gear_tl$tl_cm), max(df_gear_tl$tl_cm), length.out = 200)
+newdat <- expand_grid(tl_cm = tl_seq_gear,
+                      sex   = factor(c("female", "male"),
+                                     levels = c("female", "male")))
+
+# Predicted presence probability
+pres_pred <- newdat |>
+  mutate(
+    fit    = predict(m_pres_full, newdata = newdat, type = "link",  se.fit = TRUE)$fit,
+    se     = predict(m_pres_full, newdata = newdat, type = "link",  se.fit = TRUE)$se.fit,
+    prob   = plogis(fit),
+    ci_low = plogis(fit - 1.645 * se),
+    ci_hi  = plogis(fit + 1.645 * se)
+  )
+
+p_pres <- ggplot(pres_pred, aes(x = tl_cm, y = prob,
+                                 colour = sex, fill = sex)) +
+  geom_ribbon(aes(ymin = ci_low, ymax = ci_hi), alpha = 0.15, colour = NA) +
+  geom_line(linewidth = 1) +
+  geom_jitter(data = df_gear_tl,
+              aes(y = has_gear), height = 0.02, alpha = 0.3, size = 1.2) +
+  scale_colour_manual(values = gear_pal, name = "Sex") +
+  scale_fill_manual(values   = gear_pal, name = "Sex") +
+  scale_y_continuous(labels = scales::percent_format()) +
+  labs(title    = "Gear presence vs. TL",
+       subtitle = "Lines = predicted probability ± 90% CI (binomial GLM)",
+       x = "Total length (cm)", y = "P(gear present)") +
+  theme_bw(base_size = 12)
+
+# Predicted mass (log1p scale, back-transformed for display)
+mass_pred <- newdat |>
+  mutate(
+    fit    = predict(m_mass_full, newdata = newdat),
+    se     = predict(m_mass_full, newdata = newdat, se.fit = TRUE)$se.fit,
+    mu     = expm1(fit),
+    ci_low = expm1(fit - 1.645 * se),
+    ci_hi  = expm1(fit + 1.645 * se)
+  )
+
+p_mass <- ggplot(mass_pred, aes(x = tl_cm, y = mu,
+                                 colour = sex, fill = sex)) +
+  geom_ribbon(aes(ymin = ci_low, ymax = ci_hi), alpha = 0.15, colour = NA) +
+  geom_line(linewidth = 1) +
+  geom_point(data = df_gear_tl,
+             aes(y = gear_mass), alpha = 0.3, size = 1.2) +
+  scale_colour_manual(values = gear_pal, name = "Sex") +
+  scale_fill_manual(values   = gear_pal, name = "Sex") +
+  scale_y_continuous(labels = scales::comma) +
+  labs(title    = "Gear mass vs. TL",
+       subtitle = "Lines = predicted mean (back-transformed from log1p LM) ± 90% CI",
+       x = "Total length (cm)", y = "Gear mass (g)") +
+  theme_bw(base_size = 12)
+
+p_pres / p_mass +
+  plot_annotation(
+    title = "Fishing gear ingestion vs. body size — adult males and females",
+    theme = theme(plot.title = element_text(size = 13, face = "bold"))
+  )
+```
+
+---
+
+## Notes on interpretation
+
+- **Threshold choice (Δ)** is the most consequential decision. The 5% and 10%
+  thresholds reflect common heuristics for a minor dietary component; the
+  sensitivity analyses show how the conclusions change across Δ = 5% to 40%.
+- **90% CI, not 95%.** The one-sided equivalence test at α = 0.05 uses a 90%
+  CI because the test is directional. This is the standard TOST convention
+  (Lakens 2017, *AMPPS*). Reporting 95% CIs for comparison is fine, but the
+  equivalence decision should use the 90% upper bound.
+- **p-value interpretation.** The one-sided p-value is the proportion of
+  bootstrap resamples with mean ≥ Δ. A small p-value means the data are
+  inconsistent with a true mean (%W or %FO) ≥ Δ.
+- **Sensitivity analysis is the key result.** If equivalence holds across a
+  wide range of thresholds (e.g., Δ ≥ 10%), the conclusion is robust to
+  threshold choice. If it only holds at very high Δ, the finding is weak.
+- **NEI is included** as an internal reference. If Fish NEI also falls well
+  below the threshold, it contextualizes the EI result — GG is a generalist,
+  not selectively avoiding EI prey specifically.
+
+---
+
+## Session info
+
+```{r}
+#| label: session-info
+
+sessionInfo()
+```
